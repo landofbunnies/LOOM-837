@@ -307,7 +307,11 @@ typedef struct {
 #if BOARD_SMK37
     uint16_t seed_p0[NTRK], seed_r0[NTRK];   /* the random player's pitch and rhythm codes a track starts from, + 1
                                        * (0: its own, 1111 x track); the project keeps them (project.c smk_seeds_*) */
-    volatile uint8_t seed_lock;       /* bit t: track t's seeds held (they never move on) */
+    volatile uint16_t seed_lock;      /* bit t: track t's notes seed held, bit t + 8 its rhythm seed */
+    uint16_t dice0[NTRK];             /* the dice's code a track starts from, + 1 (0: its own) */
+    uint16_t dice_code[NTRK];         /* the dice: a code a loop (0..9999), the track's rng from it (chance, random
+                                       * tricks, jumps, ratchets, jitter) */
+    volatile uint8_t dice_lock;       /* bit t: track t's dice held (each loop rolls the same) */
 #endif
     uint32_t rec_written[NSEQT][2];   /* steps written since the playhead last passed them */
     uint32_t rec_age[8];
@@ -366,7 +370,8 @@ int seq_bar_step(const seq_t *s);                   /* 0..15: the sixteenth of t
 void seq_key(seq_t *s, int trk, int note, int on, int vel);
 #if BOARD_SMK37
 void seq_seed_set(seq_t *s, int trk, int code);   /* the random player's phrase from seed code 0..9999, from its start */
-enum { SEED_TYPED, SEED_PIT, SEED_RH, SEED_LOCK, SEED_FREE, SEED_DEFAULT };   /* seq_seed_op's (engine_seed_op) */
+enum { SEED_TYPED, SEED_PIT, SEED_RH, SEED_LOCK, SEED_FREE, SEED_DEFAULT, SEED_RESTART, DICE_SET, DICE_LOCK };
+                                       /* seq_seed_op's (engine_seed_op); SEED_LOCK's code: 1 notes, 2 rhythm, 3 both */
 void seq_seed_op(seq_t *s, int trk, int op, int code);
 #endif
 /* a key that came in over MIDI: played and recorded as seq_key's, but nothing of it goes back out (its notes, and

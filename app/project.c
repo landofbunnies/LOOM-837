@@ -290,8 +290,10 @@ typedef char presets_fit[(PRESETS_LEN18 <= PLAT_STORE_MAX && UP_LEN <= PLAT_STOR
 
 static uint32_t packed_len;
 #if BOARD_SMK37
-static uint16_t smk_sv_p[NTRK], smk_sv_r[NTRK];   /* the project's seed start codes (+ 1, 0 the track's own), holds */
-static uint8_t smk_sv_lock;
+static uint16_t smk_sv_p[NTRK], smk_sv_r[NTRK], smk_sv_d[NTRK];   /* the project's start codes (+ 1, 0 the track's
+                                                   * own): notes, rhythm, dice; the holds */
+static uint16_t smk_sv_lock;
+static uint8_t smk_sv_dlock;
 #endif             /* the last save's (or load's) packed stream, bytes */
 int project_mem_pct(void) { return (int)((packed_len * 100u + STREAM_CAP - 1u) / STREAM_CAP); }
 
@@ -460,8 +462,9 @@ void project_defaults(void)
 {
 #if BOARD_SMK37
     for (int t = 0; t < NTRK; t++)
-        smk_sv_p[t] = smk_sv_r[t] = 0;
+        smk_sv_p[t] = smk_sv_r[t] = smk_sv_d[t] = 0;
     smk_sv_lock = 0;
+    smk_sv_dlock = 0;
 #endif
     static const uint8_t ORDER[NTRK] = {EG_DRUMLINE, EG_KNIT, EG_RAYON, EG_JACQUARD, EG_KNIT, EG_BELLOWS, EG_CANE,
                                         EG_VOILE};
@@ -1074,19 +1077,24 @@ static void slot_objects(int slot)
 
 /* the defaults, then each object into its place: a load copies only what checks out */
 #if BOARD_SMK37
-#define SMK_SV_LEN (5u + NTRK * 4u)
+#define SMK_SV_LEN (7u + NTRK * 6u)
+#define SMK_SV_LEN1 (5u + NTRK * 4u)                   /* ("SMKS": one hold a track, no dice) */
 static int smk_seeds_pack(int n)                  /* (n: the settings object's length; returns the new one) */
 {
     uint8_t *o = io_buf + n;
     if ((uint32_t)n + SMK_SV_LEN > sizeof io_buf)
         return n;
-    o[0] = 'S', o[1] = 'M', o[2] = 'K', o[3] = 'S', o[4] = seq.seed_lock;
+    o[0] = 'S', o[1] = 'M', o[2] = 'K', o[3] = '2';
+    o[4] = (uint8_t)seq.seed_lock, o[5] = (uint8_t)(seq.seed_lock >> 8), o[6] = seq.dice_lock;
     for (int t = 0; t < NTRK; t++) {
-        o[5 + t * 4] = (uint8_t)seq.seed_p0[t], o[6 + t * 4] = (uint8_t)(seq.seed_p0[t] >> 8);
-        o[7 + t * 4] = (uint8_t)seq.seed_r0[t], o[8 + t * 4] = (uint8_t)(seq.seed_r0[t] >> 8);
+        uint8_t *e = o + 7 + t * 6;
+        e[0] = (uint8_t)seq.seed_p0[t], e[1] = (uint8_t)(seq.seed_p0[t] >> 8);
+        e[2] = (uint8_t)seq.seed_r0[t], e[3] = (uint8_t)(seq.seed_r0[t] >> 8);
+        e[4] = (uint8_t)seq.dice0[t], e[5] = (uint8_t)(seq.dice0[t] >> 8);
     }
     return n + (int)SMK_SV_LEN;
 }
+static uint16_t smk_sv_code(const uint8_t *e) { uint16_t c = (uint16_t)(e[0] | e[1] << 8); return c <= 10000u ? c : 0; }
 static void smk_seeds_unpack(int n)
 {
     uint32_t at;
@@ -1094,16 +1102,23 @@ static void smk_seeds_unpack(int n)
     if (proj.format < 31u)
         return;
     at = SET_HDR + 4u + get32(io_buf + SET_HDR);
-    if ((uint32_t)n < at + SMK_SV_LEN)
+    if ((uint32_t)n < at + SMK_SV_LEN1)
         return;
     o = io_buf + at;
-    if (o[0] != 'S' || o[1] != 'M' || o[2] != 'K' || o[3] != 'S')
+    if (o[0] != 'S' || o[1] != 'M' || o[2] != 'K')
         return;
-    smk_sv_lock = o[4];
-    for (int t = 0; t < NTRK; t++) {
-        uint16_t p = (uint16_t)(o[5 + t * 4] | o[6 + t * 4] << 8), r = (uint16_t)(o[7 + t * 4] | o[8 + t * 4] << 8);
-        smk_sv_p[t] = p <= 10000u ? p : 0;
-        smk_sv_r[t] = r <= 10000u ? r : 0;
+    if (o[3] == 'S') {
+        smk_sv_lock = (uint16_t)(o[4] | o[4] << 8);
+        for (int t = 0; t < NTRK; t++)
+            smk_sv_p[t] = smk_sv_code(o + 5 + t * 4), smk_sv_r[t] = smk_sv_code(o + 7 + t * 4);
+    } else if (o[3] == '2' && (uint32_t)n >= at + SMK_SV_LEN) {
+        smk_sv_lock = (uint16_t)(o[4] | o[5] << 8);
+        smk_sv_dlock = o[6];
+        for (int t = 0; t < NTRK; t++) {
+            smk_sv_p[t] = smk_sv_code(o + 7 + t * 6);
+            smk_sv_r[t] = smk_sv_code(o + 9 + t * 6);
+            smk_sv_d[t] = smk_sv_code(o + 11 + t * 6);
+        }
     }
 }
 #endif

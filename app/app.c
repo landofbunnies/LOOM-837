@@ -190,13 +190,26 @@ void app_splash(void)
     lcd_fill(0, 0, 240, 240, t->bg);
     cv_begin(240, 96, t->bg);
     {
-#if BOARD_SMK37
-#define SPLASH_NAME "LOOM-837"
-#define SPLASH_TAG "LOOM-8 for SMK-37s"
+#if BOARD_SMK37                                  /* (the canvas is 60 rows: the name, the threads, two lines) */
+        int32_t w = text_w(&FONT_L, "LOOM-837");
+        cv_text((240 - w) / 2, 0, &FONT_L, "LOOM-837", t->text);
+        cv_blit(0, 52);
+        cv_begin(240, 40, t->bg);
+        for (int i = 0; i < 8; i++)
+            for (int j = 0; j < 12; j++)
+                cv_rect(56 + i * 16, j * 3, 8, (i + j) & 1 ? 3 : 2, (i + j) & 1 ? t->ink[i] : t->panel2);
+        cv_blit(0, 96);
+        cv_begin(240, 40, t->bg);
+        w = text_w(&FONT_S, "LOOM-8 by charlesvestal");
+        cv_text((240 - w) / 2, 0, &FONT_S, "LOOM-8 by charlesvestal", t->dim);
+        w = text_w(&FONT_S, "for SMK-37s");
+        cv_text((240 - w) / 2, 20, &FONT_S, "for SMK-37s", t->dim);
+    }
+    cv_blit(0, 142);
+}
 #else
 #define SPLASH_NAME "LOOM-8"
 #define SPLASH_TAG "a pocket groovebox"
-#endif
         int32_t w = text_w(&FONT_L, SPLASH_NAME);
         cv_text((240 - w) / 2, 0, &FONT_L, SPLASH_NAME, t->text);
         for (int i = 0; i < 8; i++)                  /* the warp: eight threads, each over and under the weft */
@@ -207,6 +220,7 @@ void app_splash(void)
     }
     cv_blit(0, 76);
 }
+#endif
 
 /* backup and restore over USB (fm1-base's backup.c): the slots and the presets as saved (LOOM-8 saves when asked:
  * what is not saved stays so); no saving while a backup streams; a restore: everything from the flash again */

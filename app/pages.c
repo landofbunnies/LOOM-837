@@ -343,7 +343,8 @@ enum { A_CLEAR_NOTES, A_CLEAR_LOCKS, A_CLEAR_BOTH, A_COPY_PAT, A_PASTE_PAT, A_RO
        A_ME_TGT1, A_ME_REL1, A_ME_LOOP1, A_ME_TGT2, A_ME_REL2, A_ME_LOOP2,
 #if BOARD_SMK37
        A_PAT_INS,                                   /* an Insert page's: this pattern plays the insert, or not */
-       A_SEED, A_BAND_SEED,                         /* the random player's seed; a band from a seed */
+       A_SEED, A_BAND_SEED,                         /* the random player's notes seed; a band from a seed */
+       A_SEED_RH, A_SEED_BOTH,                      /* its rhythm seed; both at once */
 #endif
        NACTIONS };   /* (A_ME_*: the mod envelopes' rows,
                                                      * set as A_SLOT_X* are) */   /* (A_SLOT_X*: a slot page's
@@ -363,7 +364,7 @@ static const char *const ACTION_NAME[NACTIONS] = {
     "ADD LANE", "LEARN", "SHAPE", "TARGET TRACK", "TARGET PAGE", "TARGET KNOB", "LEARN TARGET", "FX I", "FX II", "OSC 1 LEVEL", "SWEEP TO", "EXTRA 1", "EXTRA 2", "EXTRA 3", "EXTRA 4",
     "TARGET", "RELEASE", "LOOP", "TARGET", "RELEASE", "LOOP",
 #if BOARD_SMK37
-    "THIS PATTERN", "SEED", "BAND FROM SEED",
+    "THIS PATTERN", "NOTES SEED", "BAND FROM SEED", "RHYTHM SEED", "COMBINED SEED",
 #endif
 };
 _Static_assert(NPROJ == 3, "GLO's list: an action a slot (A_PROJ1..A_PROJ3)");
@@ -3943,11 +3944,18 @@ static void list_build(void)
     }
 #if BOARD_SMK37
     if (b == B_ARP && trk < NTRK && !is_drum(trk) && pl_type(trk) == PL_RAND) {   /* the phrase's seed: typed */
-        char sv[20];
-        char *e = smk_seed_txt(sv, trk);
+        static char sv[3][20];                       /* (static: the list keeps them) */
+        const seq_trk_t *tr = &seq.t[trk];
+        char *e = smk_code4(sv[0], tr->st_code_pit);
         if (seq.seed_lock >> trk & 1u)
             s_cat(e, " held");
-        list_add(ACTION_NAME[A_SEED], sv, LK_ACTION, A_SEED);
+        e = smk_code4(sv[1], tr->st_code_rh);
+        if (seq.seed_lock >> (trk + 8) & 1u)
+            s_cat(e, " held");
+        smk_seed_txt(sv[2], trk);
+        list_add(ACTION_NAME[A_SEED], sv[0], LK_ACTION, A_SEED);
+        list_add(ACTION_NAME[A_SEED_RH], sv[1], LK_ACTION, A_SEED_RH);
+        list_add(ACTION_NAME[A_SEED_BOTH], sv[2], LK_ACTION, A_SEED_BOTH);
     }
 #endif
     if (knobs) {                                     /* the button's knobs, page by page (FX: the page's own) */
@@ -6938,16 +6946,19 @@ static void draw_players(void)
 #if BOARD_SMK37
     if (trk < NTRK && pl == PL_RAND)
         h = hash_u(h, ((uint32_t)seq.t[trk].st_code_pit | (uint32_t)seq.t[trk].st_code_rh << 16) ^
-                      (uint32_t)(seq.seed_lock >> trk & 1u) << 31);
+                      (uint32_t)(seq.seed_lock >> trk & 0x101u) << 22);
 #endif
     if (!begin_main(h))
         return;
 #if BOARD_SMK37
     if (trk < NTRK && !is_drum(trk) && pl == PL_RAND) {   /* the phrase's seed, always in sight (SCALE types one) */
-        char sd[24];
-        int held = seq.seed_lock >> trk & 1u;
-        smk_seed_txt(s_cat(sd, held ? "HELD " : "SEED "), trk);
-        cv_text(232 - text_w(F_CAP, sd), 4, F_CAP, sd, held ? K_TEXT : K_DIM);
+        char sn[16], sr[16];                     /* NOTES: 4207  RHYTHM: 0815 (a held one bright) */
+        int32_t xr;
+        smk_code4(s_cat(sn, "NOTES: "), seq.t[trk].st_code_pit);
+        smk_code4(s_cat(sr, "RHYTHM: "), seq.t[trk].st_code_rh);
+        xr = 232 - text_w(F_CAP, sr);
+        cv_text(xr, 4, F_CAP, sr, seq.seed_lock >> (trk + 8) & 1u ? K_TEXT : K_DIM);
+        cv_text(xr - 14 - text_w(F_CAP, sn), 4, F_CAP, sn, seq.seed_lock >> trk & 1u ? K_TEXT : K_DIM);
     }
 #endif
     if (is_drum(trk)) {

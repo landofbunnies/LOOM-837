@@ -144,33 +144,48 @@ static void smk_predict(void)
         smk_out[i] = smk_plays(i < 5 ? i - 5 : i + 22, i < DL_NSOUND ? i + 1 : 0, &t, &n) ? TK_PACK(t, n) : 0;
 }
 
-/* ---- the random player's seeds: on its pages (ARP's first three, a track with the random player) a tap of KNOB BANK
- * holds the seed (lit) or frees it; KNOB BANK held, < and > step back and on through the seeds it played (the last
- * SMK_NH, newest first), each held as it comes */
+/* ---- the holds. On ARP's first three pages (a track with the random player) a tap of KNOB BANK steps the seeds' hold:
+ * both, notes, rhythm, off (lit while one is held). On SEQ's Steps and Bar, it holds the dice (the track's chance,
+ * random tricks, jumps, ratchets and jitter: each loop rolls the same) or frees them. KNOB BANK held, < and > step back
+ * and on through the seeds (or dice) played (the last SMK_NH, newest first), each held as it comes */
 #define SMK_NH 16
-static uint16_t smk_hp[NTRK][SMK_NH], smk_hr[NTRK][SMK_NH];
-static uint8_t smk_hn[NTRK], smk_hpos[NTRK], smk_kb_dn, smk_kb_walk;
+static uint16_t smk_hp[NTRK][SMK_NH], smk_hr[NTRK][SMK_NH], smk_hd[NTRK][SMK_NH];
+static uint8_t smk_hn[NTRK], smk_hpos[NTRK], smk_dn[NTRK], smk_dpos[NTRK], smk_kb_dn, smk_kb_walk;
 static void smk_hist_reset(void)
 {
     for (int t = 0; t < NTRK; t++)
-        smk_hn[t] = smk_hpos[t] = 0;
+        smk_hn[t] = smk_hpos[t] = smk_dn[t] = smk_dpos[t] = 0;
 }
 static int smk_seed_here(void)
 {
     int t = sel_trk();
     return t < NTRK && !is_drum(t) && pl_type(t) == PL_RAND && ui.page >= P_PLAYERS && ui.page <= P_PLAYERS3;
 }
-static void smk_hist_poll(void)                   /* each frame: a new seed pair to the front (not while stepping) */
+static int smk_dice_here(void)
+{
+    int t = sel_trk();
+    return t < NTRK && (ui.page == P_STEPS || ui.page == P_BAR);
+}
+static int smk_seed_mask(int t) { return (int)((seq.seed_lock >> t & 1u) | (seq.seed_lock >> (t + 8) & 1u) << 1); }
+static void smk_hist_poll(void)                   /* each frame: a new seed pair, a new dice code to the front */
 {
     for (int t = 0; t < NTRK; t++) {
-        uint16_t p = seq.t[t].st_code_pit, r = seq.t[t].st_code_rh;
-        if (smk_hpos[t] || is_drum(t) || pl_type(t) != PL_RAND || (smk_hn[t] && smk_hp[t][0] == p && smk_hr[t][0] == r))
-            continue;
-        for (int i = SMK_NH - 1; i > 0; i--)
-            smk_hp[t][i] = smk_hp[t][i - 1], smk_hr[t][i] = smk_hr[t][i - 1];
-        smk_hp[t][0] = p, smk_hr[t][0] = r;
-        if (smk_hn[t] < SMK_NH)
-            smk_hn[t]++;
+        uint16_t p = seq.t[t].st_code_pit, r = seq.t[t].st_code_rh, d = seq.dice_code[t];
+        if (!smk_hpos[t] && !is_drum(t) && pl_type(t) == PL_RAND &&
+            !(smk_hn[t] && smk_hp[t][0] == p && smk_hr[t][0] == r)) {
+            for (int i = SMK_NH - 1; i > 0; i--)
+                smk_hp[t][i] = smk_hp[t][i - 1], smk_hr[t][i] = smk_hr[t][i - 1];
+            smk_hp[t][0] = p, smk_hr[t][0] = r;
+            if (smk_hn[t] < SMK_NH)
+                smk_hn[t]++;
+        }
+        if (!smk_dpos[t] && seq.playing && !(smk_dn[t] && smk_hd[t][0] == d)) {
+            for (int i = SMK_NH - 1; i > 0; i--)
+                smk_hd[t][i] = smk_hd[t][i - 1];
+            smk_hd[t][0] = d;
+            if (smk_dn[t] < SMK_NH)
+                smk_dn[t]++;
+        }
     }
 }
 static char *smk_pair_txt(char *o, uint16_t p, uint16_t r)
@@ -182,39 +197,56 @@ static char *smk_pair_txt(char *o, uint16_t p, uint16_t r)
     }
     return e;
 }
-static void smk_seed_walk(int d)                  /* d 1: an older seed, -1 a newer */
+static void smk_seed_walk(int d)                  /* d 1: an older seed (or dice), -1 a newer */
 {
-    int t = sel_trk(), i = smk_hpos[t] + d;
-    char m[24];
+    int t = sel_trk(), dice = smk_dice_here(), i = (dice ? smk_dpos[t] : smk_hpos[t]) + d;
+    char m[24], *e;
     smk_kb_walk = 1;
-    if (i < 0 || i >= smk_hn[t]) {
-        say("SEED", i < 0 ? "the newest" : "the oldest kept");
+    if (i < 0 || i >= (dice ? smk_dn[t] : smk_hn[t])) {
+        say(dice ? "DICE" : "SEED", i < 0 ? "the newest" : "the oldest kept");
         return;
     }
-    smk_hpos[t] = (uint8_t)i;
-    engine_seed_op(t, SEED_PIT, smk_hp[t][i]);
-    engine_seed_op(t, SEED_RH, smk_hr[t][i]);
-    engine_seed_op(t, SEED_LOCK, 0);
+    if (dice) {
+        smk_dpos[t] = (uint8_t)i;
+        engine_seed_op(t, DICE_SET, smk_hd[t][i]);
+        engine_seed_op(t, DICE_LOCK, 1);
+        e = smk_code4(m, smk_hd[t][i]);
+    } else {
+        smk_hpos[t] = (uint8_t)i;
+        engine_seed_op(t, SEED_PIT, smk_hp[t][i]);
+        engine_seed_op(t, SEED_RH, smk_hr[t][i]);
+        engine_seed_op(t, SEED_LOCK, 3);
+        e = smk_pair_txt(m, smk_hp[t][i], smk_hr[t][i]);
+    }
     mark_dirty();
-    char *e = smk_pair_txt(m, smk_hp[t][i], smk_hr[t][i]);
     if (i)
         s_cat(num_s((uint32_t)i, s_cat(e, ", ")), " back");
     else
         s_cat(e, ", newest");
-    say("SEED HELD", m);
+    say(dice ? "DICE HELD" : "SEEDS HELD", m);
 }
-static void smk_seed_hold(void)                   /* KNOB BANK tapped: held, or free */
+static void smk_seed_hold(void)                   /* KNOB BANK tapped: the next hold */
 {
-    int t = sel_trk();
+    static const uint8_t NEXT[4] = {3, 2, 0, 1};  /* (off -> both -> notes -> rhythm -> off) */
+    static const char *const SAY[4] = {"off: they move on", "notes held", "rhythm held", "both held"};
+    int t = sel_trk(), k;
     char m[24];
-    if (seq.seed_lock >> t & 1u) {
-        engine_seed_op(t, SEED_FREE, 0);
-        smk_hpos[t] = 0;
-        say("SEED", "free: it moves on");
+    if (smk_dice_here()) {
+        k = !(seq.dice_lock >> t & 1u);
+        engine_seed_op(t, DICE_LOCK, k);
+        if (!k)
+            smk_dpos[t] = 0;
+        if (k) {
+            s_cat(smk_code4(m, seq.dice_code[t]), ": every loop");
+            say("DICE HELD", m);
+        } else
+            say("DICE FREE", "a new roll each loop");
     } else {
-        engine_seed_op(t, SEED_LOCK, 0);
-        smk_pair_txt(m, seq.t[t].st_code_pit, seq.t[t].st_code_rh);
-        say("SEED HELD", m);
+        k = NEXT[smk_seed_mask(t)];
+        engine_seed_op(t, SEED_LOCK, k);
+        if (!k)
+            smk_hpos[t] = 0;
+        say("SEED HOLD", SAY[k]);
     }
     mark_dirty();
 }
@@ -222,7 +254,7 @@ static void smk_button_up(int b)
 {
     if (b == B_KNOBBANK && smk_kb_dn) {
         smk_kb_dn = 0;
-        if (!smk_kb_walk && smk_seed_here())
+        if (!smk_kb_walk && (smk_seed_here() || smk_dice_here()))
             smk_seed_hold();
     }
 }
@@ -231,9 +263,9 @@ static void smk_button_up(int b)
 static void smk_button(int b)
 {
     static const char *const FB[4] = {"T1-T4 levels", "T5-T8 levels", "sends to FX I", "sends to FX II"};
-    if ((b == B_PREV || b == B_NEXT) && smk_kb_dn && smk_seed_here()) {
+    if ((b == B_PREV || b == B_NEXT) && smk_kb_dn && (smk_seed_here() || smk_dice_here())) {
         smk_seed_walk(b == B_PREV ? 1 : -1);
-    } else if (b == B_KNOBBANK && smk_seed_here()) {
+    } else if (b == B_KNOBBANK && (smk_seed_here() || smk_dice_here())) {
         smk_kb_dn = 1;                            /* (its tap, on release: smk_button_up) */
         smk_kb_walk = 0;
     } else if (b == B_PREV || b == B_NEXT) {
@@ -354,7 +386,7 @@ static uint8_t smk_seed_d[4], smk_seed_trk;
 static void smk_seed_show(void)
 {
     char a[24];
-    s_cat(a, smk_seed_mode == 2 ? "BAND SEED " : "SEED ");
+    s_cat(a, smk_seed_mode == 2 ? "BAND SEED " : smk_seed_mode == 1 ? "NOTES " : smk_seed_mode == 3 ? "RHYTHM " : "BOTH ");
     for (int i = 0; i < 4; i++) {
         char *e = a;
         while (*e)
@@ -368,11 +400,11 @@ static void smk_seed_open(int mode)
 {
     int t = sel_trk();
     uint32_t c = 0;
-    if (mode == 1) {
+    if (mode != 2) {
         if (t >= NTRK || is_drum(t) || pl_type(t) != PL_RAND)
             return;
         smk_seed_trk = (uint8_t)t;
-        c = seq.t[t].st_code_pit;
+        c = mode == 3 ? seq.t[t].st_code_rh : seq.t[t].st_code_pit;
     } else
         c = smk_band_code < 10000u ? smk_band_code : 0u;
     for (int i = 3; i >= 0; i--, c /= 10u)
@@ -401,11 +433,17 @@ static void smk_seed_input(uint32_t pressed)
         return;
     }
     if (pressed & 1u << B_SEL) {
-        if (smk_seed_mode == 1) {
-            engine_seed(smk_seed_trk, (int)code);
+        if (smk_seed_mode != 2) {
+            if (smk_seed_mode == 1) {
+                engine_seed_op(smk_seed_trk, SEED_PIT, (int)code);
+                engine_seed_op(smk_seed_trk, SEED_RESTART, 0);
+            } else if (smk_seed_mode == 3)
+                engine_seed_op(smk_seed_trk, SEED_RH, (int)code);
+            else
+                engine_seed(smk_seed_trk, (int)code);
             smk_hpos[smk_seed_trk] = 0;
             mark_dirty();                         /* (the project keeps it) */
-            smk_code4(s_cat(m, "phrase "), code);
+            smk_code4(s_cat(m, smk_seed_mode == 1 ? "notes " : smk_seed_mode == 3 ? "rhythm " : "both "), code);
             say(TRACK_NAME[smk_seed_trk], m);
         } else {
             undo_sounds(1, NTRK - 1);
@@ -438,6 +476,7 @@ static uint32_t smk_lights(uint32_t keys, uint32_t dim_keys)    /* the pads set;
         uint32_t bit = 1u << WHITE_K[p];
         plat_pad_rgb(p, keys & bit ? smk_rgb(ink, 2, 5) : dim_keys & bit ? smk_rgb(ink, 1, 16) : 0u);
     }
-    return (smk_kbank || (smk_seed_here() && (seq.seed_lock >> sel_trk() & 1u)) ? 1u << B_KNOBBANK : 0u) |
+    return (smk_kbank || (smk_seed_here() && smk_seed_mask(sel_trk())) ||
+            (smk_dice_here() && (seq.dice_lock >> sel_trk() & 1u)) ? 1u << B_KNOBBANK : 0u) |
            (smk_fbank ? 1u << B_FADERBANK : 0u);
 }

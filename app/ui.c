@@ -4239,8 +4239,12 @@ static void after_load(void)
             engine_seed_op(t, SEED_PIT, smk_sv_p[t] - 1);
         if (smk_sv_r[t])
             engine_seed_op(t, SEED_RH, smk_sv_r[t] - 1);
-        if (smk_sv_lock >> t & 1u)
-            engine_seed_op(t, SEED_LOCK, 0);
+        if (smk_sv_lock >> t & 0x101u)
+            engine_seed_op(t, SEED_LOCK, (int)((smk_sv_lock >> t & 1u) | (smk_sv_lock >> (t + 8) & 1u) << 1));
+        if (smk_sv_d[t])
+            engine_seed_op(t, DICE_SET, smk_sv_d[t] - 1);
+        if (smk_sv_dlock >> t & 1u)
+            engine_seed_op(t, DICE_LOCK, 1);
     }
     smk_hist_reset();
 #endif
@@ -4559,9 +4563,9 @@ static void action_run(int a)
         break;
     }
 #if BOARD_SMK37
-    case A_SEED: case A_BAND_SEED:               /* type a seed: K5..K8 its digits (smk_panel.c) */
+    case A_SEED: case A_BAND_SEED: case A_SEED_RH: case A_SEED_BOTH:   /* type a seed: K5..K8 its digits (smk_panel.c) */
         lst.open = 0;
-        smk_seed_open(a == A_SEED ? 1 : 2);
+        smk_seed_open(a == A_SEED ? 1 : a == A_BAND_SEED ? 2 : a == A_SEED_RH ? 3 : 4);
         break;
     case A_PAT_INS: {                            /* this pattern: the page's insert on or off (pattern.h PAT_INS*) */
         int trk = sel_trk(), two = ui.page == P_INSERT;
