@@ -29,7 +29,7 @@ Every hint, help card and message on the SMK-37 names the control printed on its
 | BT | SAVE |
 | OCTAVE- / OCTAVE+ | OCT- / OCT+ |
 | < / > | SELECT's step through the pages and lists (never the tempo) |
-| KNOB BANK | the page's next page, and back (lit while there) |
+| KNOB BANK | the page's next page, and back (lit while there). On ARP's pages with the random player: the seed's hold (below) |
 | FADER BANK | the faders' bank: A T1-T4 levels, B T5-T8 levels, C sends to FX I, D sends to FX II (lit when not A) |
 | K1 | MASTER |
 | K2 / K3 / K4 | SELECT / ALGORITHM / PRESETS |
@@ -54,11 +54,16 @@ Hold OCTAVE- and OCTAVE+ at power-on for the hardware calibration (each button a
   and SEQ PLAY): what the player plays is written, not the keys you hold. Those steps play as written, past the
   player, so the loop stays as you heard it while the player plays on. The arp's notes from the pattern's own steps
   are not written again. On a track that follows the conductor, its shift applies again to what was recorded.
-- **Seeds.** The random player's phrase has a four-digit seed, always on the Players page ("SEED 4207"; two codes
-  when pitch % and rhythm % have moved them apart). SCALE's list SEED types one: K5-K8 the digits, SCALE sets it
-  (the phrase starts over from it), PATCH leaves. Each track starts from its own (T1 1111, T2 2222 ...). RANDOMIZE
-  PRESETS and a new project say their band's seed; PATCH's list BAND FROM SEED makes that band again from one typed.
-  A typed phrase seed lasts until the power goes off (the project format has no room for it yet).
+- **Seeds.** The random player's phrase has a four-digit seed, always on the Players page ("SEED 4207"). It is two
+  seeds, the notes' and the rhythm's: pitch % and rhythm % move each on at the end of a phrase, so they can part
+  ("SEED 4207/0815": notes 4207, rhythm 0815). SCALE's list SEED types one (both): K5-K8 the digits, SCALE sets it
+  (the phrase starts over from it), PATCH leaves. Each track starts from its own (T1 1111, T2 2222 ...).
+  On ARP's pages, a tap of KNOB BANK holds the seed (KNOB BANK lit, "HELD 4207"): the phrase repeats, whatever
+  pitch % and rhythm % say; another tap frees it. Hold KNOB BANK and press < for the seed before (up to 16 back), >
+  for the one after: each is held as it comes. The project keeps each track's seed (the one typed or held) and its
+  hold; an FM-1 plays such a project from its own seeds.
+  RANDOMIZE PRESETS and a new project say their band's seed; PATCH's list BAND FROM SEED makes that band again from
+  one typed.
 
 What the SMK-37 cannot do: MIDI in on the TRS jack (its pin is a key-matrix row), the headphone switch and the SD
 card. The user sample bank is 104 KB (the FM-1's 200 KB): the SMK-37's flash keeps its own calibration and stock

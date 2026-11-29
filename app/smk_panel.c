@@ -144,11 +144,99 @@ static void smk_predict(void)
         smk_out[i] = smk_plays(i < 5 ? i - 5 : i + 22, i < DL_NSOUND ? i + 1 : 0, &t, &n) ? TK_PACK(t, n) : 0;
 }
 
+/* ---- the random player's seeds: on its pages (ARP's first three, a track with the random player) a tap of KNOB BANK
+ * holds the seed (lit) or frees it; KNOB BANK held, < and > step back and on through the seeds it played (the last
+ * SMK_NH, newest first), each held as it comes */
+#define SMK_NH 16
+static uint16_t smk_hp[NTRK][SMK_NH], smk_hr[NTRK][SMK_NH];
+static uint8_t smk_hn[NTRK], smk_hpos[NTRK], smk_kb_dn, smk_kb_walk;
+static void smk_hist_reset(void)
+{
+    for (int t = 0; t < NTRK; t++)
+        smk_hn[t] = smk_hpos[t] = 0;
+}
+static int smk_seed_here(void)
+{
+    int t = sel_trk();
+    return t < NTRK && !is_drum(t) && pl_type(t) == PL_RAND && ui.page >= P_PLAYERS && ui.page <= P_PLAYERS3;
+}
+static void smk_hist_poll(void)                   /* each frame: a new seed pair to the front (not while stepping) */
+{
+    for (int t = 0; t < NTRK; t++) {
+        uint16_t p = seq.t[t].st_code_pit, r = seq.t[t].st_code_rh;
+        if (smk_hpos[t] || is_drum(t) || pl_type(t) != PL_RAND || (smk_hn[t] && smk_hp[t][0] == p && smk_hr[t][0] == r))
+            continue;
+        for (int i = SMK_NH - 1; i > 0; i--)
+            smk_hp[t][i] = smk_hp[t][i - 1], smk_hr[t][i] = smk_hr[t][i - 1];
+        smk_hp[t][0] = p, smk_hr[t][0] = r;
+        if (smk_hn[t] < SMK_NH)
+            smk_hn[t]++;
+    }
+}
+static char *smk_pair_txt(char *o, uint16_t p, uint16_t r)
+{
+    char *e = smk_code4(o, p);
+    if (r != p) {
+        *e++ = '/';
+        e = smk_code4(e, r);
+    }
+    return e;
+}
+static void smk_seed_walk(int d)                  /* d 1: an older seed, -1 a newer */
+{
+    int t = sel_trk(), i = smk_hpos[t] + d;
+    char m[24];
+    smk_kb_walk = 1;
+    if (i < 0 || i >= smk_hn[t]) {
+        say("SEED", i < 0 ? "the newest" : "the oldest kept");
+        return;
+    }
+    smk_hpos[t] = (uint8_t)i;
+    engine_seed_op(t, SEED_PIT, smk_hp[t][i]);
+    engine_seed_op(t, SEED_RH, smk_hr[t][i]);
+    engine_seed_op(t, SEED_LOCK, 0);
+    mark_dirty();
+    char *e = smk_pair_txt(m, smk_hp[t][i], smk_hr[t][i]);
+    if (i)
+        s_cat(num_s((uint32_t)i, s_cat(e, ", ")), " back");
+    else
+        s_cat(e, ", newest");
+    say("SEED HELD", m);
+}
+static void smk_seed_hold(void)                   /* KNOB BANK tapped: held, or free */
+{
+    int t = sel_trk();
+    char m[24];
+    if (seq.seed_lock >> t & 1u) {
+        engine_seed_op(t, SEED_FREE, 0);
+        smk_hpos[t] = 0;
+        say("SEED", "free: it moves on");
+    } else {
+        engine_seed_op(t, SEED_LOCK, 0);
+        smk_pair_txt(m, seq.t[t].st_code_pit, seq.t[t].st_code_rh);
+        say("SEED HELD", m);
+    }
+    mark_dirty();
+}
+static void smk_button_up(int b)
+{
+    if (b == B_KNOBBANK && smk_kb_dn) {
+        smk_kb_dn = 0;
+        if (!smk_kb_walk && smk_seed_here())
+            smk_seed_hold();
+    }
+}
+
 /* ---- the buttons only the SMK-37 has (ui.c's input: never LOOM-8's own button code) */
 static void smk_button(int b)
 {
     static const char *const FB[4] = {"T1-T4 levels", "T5-T8 levels", "sends to FX I", "sends to FX II"};
-    if (b == B_PREV || b == B_NEXT) {
+    if ((b == B_PREV || b == B_NEXT) && smk_kb_dn && smk_seed_here()) {
+        smk_seed_walk(b == B_PREV ? 1 : -1);
+    } else if (b == B_KNOBBANK && smk_seed_here()) {
+        smk_kb_dn = 1;                            /* (its tap, on release: smk_button_up) */
+        smk_kb_walk = 0;
+    } else if (b == B_PREV || b == B_NEXT) {
         smk_sel = (int8_t)(smk_sel + (b == B_NEXT ? 1 : -1));
     } else if (b == B_KNOBBANK) {
         if (smk_kbank && ui.page == smk_kbank_to) {
@@ -202,6 +290,7 @@ static void smk_frame(void)
         vlast = vm;
     if (smk_kbank && ui.page != smk_kbank_to)
         smk_kbank = 0;                            /* (moved on: KNOB BANK's page left) */
+    smk_hist_poll();
     if (!smk_fready) {
         smk_fready = 1;
         for (int f = 0; f < 4; f++)
@@ -314,6 +403,8 @@ static void smk_seed_input(uint32_t pressed)
     if (pressed & 1u << B_SEL) {
         if (smk_seed_mode == 1) {
             engine_seed(smk_seed_trk, (int)code);
+            smk_hpos[smk_seed_trk] = 0;
+            mark_dirty();                         /* (the project keeps it) */
             smk_code4(s_cat(m, "phrase "), code);
             say(TRACK_NAME[smk_seed_trk], m);
         } else {
@@ -347,5 +438,6 @@ static uint32_t smk_lights(uint32_t keys, uint32_t dim_keys)    /* the pads set;
         uint32_t bit = 1u << WHITE_K[p];
         plat_pad_rgb(p, keys & bit ? smk_rgb(ink, 2, 5) : dim_keys & bit ? smk_rgb(ink, 1, 16) : 0u);
     }
-    return (smk_kbank ? 1u << B_KNOBBANK : 0u) | (smk_fbank ? 1u << B_FADERBANK : 0u);
+    return (smk_kbank || (smk_seed_here() && (seq.seed_lock >> sel_trk() & 1u)) ? 1u << B_KNOBBANK : 0u) |
+           (smk_fbank ? 1u << B_FADERBANK : 0u);
 }

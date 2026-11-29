@@ -304,6 +304,10 @@ void engine_seed(int trk, int code)               /* 0..9999: the track's random
 {
     cq_put(C_SEED, (uint32_t)trk, (uint32_t)code >> 12, (uint32_t)code & 0xFFFu);
 }
+void engine_seed_op(int trk, int op, int code)    /* seq.h SEED_*: a code, a hold, free */
+{
+    cq_put(C_SEED, (uint32_t)trk | (uint32_t)op << 4, (uint32_t)code >> 12, (uint32_t)code & 0xFFFu);
+}
 #endif
 void engine_punch(int fx, int on, int target_trk)
 {
@@ -1041,7 +1045,7 @@ static void drain(void)
         case C_KEYS_OFF: seq_key_all_off(&seq, (int)a); break;
 #if BOARD_SMK37
         case C_BEND: if (a < NTRK) bend_c[a] = (int16_t)((int)v - 2048); break;
-        case C_SEED: seq_seed_set(&seq, (int)a, (int)(b << 12 | v)); break;
+        case C_SEED: seq_seed_op(&seq, (int)(a & 15u), (int)(a >> 4), (int)(b << 12 | v)); break;
 #endif
         case C_PUNCH: seq_punch_key(&seq, (int)a, (int)b, v == 0xFFu ? -1 : (int)v); break;
         case C_BRAIN_KEY: seq_brain_key(&seq, (int)a, (int)b); break;

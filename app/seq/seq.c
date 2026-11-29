@@ -814,10 +814,11 @@ static uint32_t smk_seed_rh(uint32_t c) { return st_hash(0x89ABCDEFu ^ (c + 1u) 
 static void smk_seed_start(seq_t *s, int t)      /* a track's seeds from its start code */
 {
     seq_trk_t *tr = &s->t[t];
-    uint16_t c = t < NTRK && s->seed_base[t] ? (uint16_t)(s->seed_base[t] - 1u) : (uint16_t)((t + 1) * 1111 % 10000);
-    tr->st_code_pit = tr->st_code_rh = c;
-    tr->st_seed_pit = smk_seed_pit(c);
-    tr->st_seed_rh = smk_seed_rh(c);
+    uint16_t c = (uint16_t)((t + 1) * 1111 % 10000);
+    tr->st_code_pit = t < NTRK && s->seed_p0[t] ? (uint16_t)(s->seed_p0[t] - 1u) : c;
+    tr->st_code_rh = t < NTRK && s->seed_r0[t] ? (uint16_t)(s->seed_r0[t] - 1u) : c;
+    tr->st_seed_pit = smk_seed_pit(tr->st_code_pit);
+    tr->st_seed_rh = smk_seed_rh(tr->st_code_rh);
 }
 void seq_seed_set(seq_t *s, int t, int code)
 {
@@ -825,9 +826,49 @@ void seq_seed_set(seq_t *s, int t, int code)
     if (t < 0 || t >= NTRK || code < 0 || code > 9999)
         return;
     tr = &s->t[t];
-    s->seed_base[t] = (uint16_t)(code + 1);
+    s->seed_p0[t] = s->seed_r0[t] = (uint16_t)(code + 1);
     smk_seed_start(s, t);
     tr->st_cycle = tr->st_cyc = tr->st_step = 0;   /* (the phrase from its start) */
+}
+/* the UI's seed commands: typed (both codes); a pitch code, a rhythm code (then the phrase from its start); hold (the
+ * codes now are the start codes, and stay); free; the track's own again */
+void seq_seed_op(seq_t *s, int t, int op, int code)
+{
+    seq_trk_t *tr;
+    if (t < 0 || t >= NTRK)
+        return;
+    tr = &s->t[t];
+    code = code < 0 ? 0 : code > 9999 ? 9999 : code;
+    switch (op) {
+    case SEED_TYPED:
+        seq_seed_set(s, t, code);
+        break;
+    case SEED_PIT:
+        s->seed_p0[t] = (uint16_t)(code + 1);
+        tr->st_code_pit = (uint16_t)code;
+        tr->st_seed_pit = smk_seed_pit((uint32_t)code);
+        break;
+    case SEED_RH:
+        s->seed_r0[t] = (uint16_t)(code + 1);
+        tr->st_code_rh = (uint16_t)code;
+        tr->st_seed_rh = smk_seed_rh((uint32_t)code);
+        tr->st_cycle = tr->st_cyc = tr->st_step = 0;
+        break;
+    case SEED_LOCK:
+        s->seed_p0[t] = (uint16_t)(tr->st_code_pit + 1u);
+        s->seed_r0[t] = (uint16_t)(tr->st_code_rh + 1u);
+        s->seed_lock |= (uint8_t)(1u << t);
+        break;
+    case SEED_FREE:
+        s->seed_lock &= (uint8_t)~(1u << t);
+        break;
+    case SEED_DEFAULT:
+        s->seed_p0[t] = s->seed_r0[t] = 0;
+        s->seed_lock &= (uint8_t)~(1u << t);
+        smk_seed_start(s, t);
+        tr->st_cycle = tr->st_cyc = tr->st_step = 0;
+        break;
+    }
 }
 #endif
 /* a generator cycle ends: the phrase seeds move on, each at its knob's chance; 0 % keeps them, so it repeats */
@@ -837,6 +878,8 @@ static void rand_wrap(seq_t *s, int t)
     tr->st_cyc = 0;
     tr->st_cycle++;
 #if BOARD_SMK37
+    if (s->seed_lock >> t & 1u)               /* (held: the phrase repeats) */
+        return;
     if (st_hash(tr->st_seed_pit + tr->st_cycle * 0x9E3779B9u) % 100u < (uint32_t)st_pct(s->par[t][TP_P2])) {
         tr->st_code_pit = (uint16_t)(st_hash(tr->st_seed_pit ^ 0xA5A5A5A5u ^ tr->st_cycle) % 10000u);
         tr->st_seed_pit = smk_seed_pit(tr->st_code_pit);

@@ -288,7 +288,11 @@ typedef char presets_fit[(PRESETS_LEN18 <= PLAT_STORE_MAX && UP_LEN <= PLAT_STOR
                                           * 6: the octave (TP_OCT); 5: the engine's second page (TP_X1..X4); 4: no tape send (TP_SENDT);
                                           * 3: the character stage; 2: engine 0 is weft */
 
-static uint32_t packed_len;             /* the last save's (or load's) packed stream, bytes */
+static uint32_t packed_len;
+#if BOARD_SMK37
+static uint16_t smk_sv_p[NTRK], smk_sv_r[NTRK];   /* the project's seed start codes (+ 1, 0 the track's own), holds */
+static uint8_t smk_sv_lock;
+#endif             /* the last save's (or load's) packed stream, bytes */
 int project_mem_pct(void) { return (int)((packed_len * 100u + STREAM_CAP - 1u) / STREAM_CAP); }
 
 /* ---- defaults ------------------------------------------------------------------------------- */
@@ -454,6 +458,11 @@ _Static_assert(NMS == 25, "a new master value: its default here");
 int project_master_def(int m) { return m >= 0 && m < NMS ? MS_DEF[m] : 0; }
 void project_defaults(void)
 {
+#if BOARD_SMK37
+    for (int t = 0; t < NTRK; t++)
+        smk_sv_p[t] = smk_sv_r[t] = 0;
+    smk_sv_lock = 0;
+#endif
     static const uint8_t ORDER[NTRK] = {EG_DRUMLINE, EG_KNIT, EG_RAYON, EG_JACQUARD, EG_KNIT, EG_BELLOWS, EG_CANE,
                                         EG_VOILE};
     int t, k;
@@ -1064,6 +1073,40 @@ static void slot_objects(int slot)
 }
 
 /* the defaults, then each object into its place: a load copies only what checks out */
+#if BOARD_SMK37
+#define SMK_SV_LEN (5u + NTRK * 4u)
+static int smk_seeds_pack(int n)                  /* (n: the settings object's length; returns the new one) */
+{
+    uint8_t *o = io_buf + n;
+    if ((uint32_t)n + SMK_SV_LEN > sizeof io_buf)
+        return n;
+    o[0] = 'S', o[1] = 'M', o[2] = 'K', o[3] = 'S', o[4] = seq.seed_lock;
+    for (int t = 0; t < NTRK; t++) {
+        o[5 + t * 4] = (uint8_t)seq.seed_p0[t], o[6 + t * 4] = (uint8_t)(seq.seed_p0[t] >> 8);
+        o[7 + t * 4] = (uint8_t)seq.seed_r0[t], o[8 + t * 4] = (uint8_t)(seq.seed_r0[t] >> 8);
+    }
+    return n + (int)SMK_SV_LEN;
+}
+static void smk_seeds_unpack(int n)
+{
+    uint32_t at;
+    const uint8_t *o;
+    if (proj.format < 31u)
+        return;
+    at = SET_HDR + 4u + get32(io_buf + SET_HDR);
+    if ((uint32_t)n < at + SMK_SV_LEN)
+        return;
+    o = io_buf + at;
+    if (o[0] != 'S' || o[1] != 'M' || o[2] != 'K' || o[3] != 'S')
+        return;
+    smk_sv_lock = o[4];
+    for (int t = 0; t < NTRK; t++) {
+        uint16_t p = (uint16_t)(o[5 + t * 4] | o[6 + t * 4] << 8), r = (uint16_t)(o[7 + t * 4] | o[8 + t * 4] << 8);
+        smk_sv_p[t] = p <= 10000u ? p : 0;
+        smk_sv_r[t] = r <= 10000u ? r : 0;
+    }
+}
+#endif
 int project_load(int slot)
 {
     int bad = 0, n;
@@ -1078,6 +1121,9 @@ int project_load(int slot)
     if (n > 0)
         stored_hash[OBJ_PROJ(slot, 0)] = hash_of(io_buf, (uint32_t)n);
     if (settings_unpack(n) == 0 && settings_valid(&proj)) {
+#if BOARD_SMK37
+        smk_seeds_unpack(n);
+#endif
         load_format = (uint8_t)proj.format;
         proj.format = PROJ_FORMAT;                    /* (an older one migrated: saved as this format next) */
         if (load_format < 13u)                        /* (before 13 the conductor's LFO slots held a knit's defaults:
@@ -1230,6 +1276,9 @@ static int project_write(int slot)
     count_next();
     if ((n = settings_pack()) < 0)
         return store_err = -12, -1;
+#if BOARD_SMK37
+    n = smk_seeds_pack(n);
+#endif
     if (stream_measure())
         return store_err = -10, -7;                   /* would not fit: nothing written (MEMORY FULL) */
     {   /* the store's pool (app.h APP_STORE_POOL): room for every object it writes, else nothing written (MEMORY

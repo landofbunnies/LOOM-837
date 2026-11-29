@@ -3908,6 +3908,15 @@ static void list_build(void)
     } else if (keep == P_ARRANGE || keep == P_SONG) {
         list_home(keep);
     } else if (slot_pg(keep) >= 0 || (b == B_EDIT && is_fx(trk))) {
+#if BOARD_SMK37
+        if ((keep == P_CHARACTER || keep == P_INSERT) && trk < NTRK && is_seqt(trk)) {   /* this pattern: the insert
+                                                     * on or off (first, above the effects) */
+            char pv[12];                             /* "P3 off" (list_add copies it) */
+            s_cat(num_s((uint32_t)cur_pat(trk) + 1u, s_cat(pv, "P")),
+                  PAT_INS_OFF(tpat(trk)) >> (keep == P_INSERT) & 1u ? " off" : " on");
+            list_add(ACTION_NAME[A_PAT_INS], pv, LK_ACTION, A_PAT_INS);
+        }
+#endif
         list_slot(slot_pg(keep) >= 0 ? keep : fx_pg(trk));
         knobs = 0;
     } else if (b == B_ENV && !is_aux(trk)) {
@@ -3934,8 +3943,10 @@ static void list_build(void)
     }
 #if BOARD_SMK37
     if (b == B_ARP && trk < NTRK && !is_drum(trk) && pl_type(trk) == PL_RAND) {   /* the phrase's seed: typed */
-        char sv[12];
-        smk_seed_txt(sv, trk);
+        char sv[20];
+        char *e = smk_seed_txt(sv, trk);
+        if (seq.seed_lock >> trk & 1u)
+            s_cat(e, " held");
         list_add(ACTION_NAME[A_SEED], sv, LK_ACTION, A_SEED);
     }
 #endif
@@ -3945,14 +3956,6 @@ static void list_build(void)
                 list_add(ACTION_NAME[A_GO_FX1], fx_label(AUX_FX1), LK_ACTION, A_GO_FX1);
                 list_add(ACTION_NAME[A_GO_FX2], fx_label(AUX_FX2), LK_ACTION, A_GO_FX2);
             }
-#if BOARD_SMK37
-            if ((keep == P_CHARACTER || keep == P_INSERT) && trk < NTRK) {   /* this pattern: the insert on or off */
-                char pv[12];                         /* "P3 off" (list_add copies it) */
-                s_cat(num_s((uint32_t)cur_pat(trk) + 1u, s_cat(pv, "P")),
-                      PAT_INS_OFF(tpat(trk)) >> (keep == P_INSERT) & 1u ? " off" : " on");
-                list_add(ACTION_NAME[A_PAT_INS], pv, LK_ACTION, A_PAT_INS);
-            }
-#endif
             list_page_section(keep);
         }
         else {
@@ -6934,15 +6937,17 @@ static void draw_players(void)
     h = hash_u(h, (uint32_t)ui.oct + 8u);
 #if BOARD_SMK37
     if (trk < NTRK && pl == PL_RAND)
-        h = hash_u(h, (uint32_t)seq.t[trk].st_code_pit | (uint32_t)seq.t[trk].st_code_rh << 16);
+        h = hash_u(h, ((uint32_t)seq.t[trk].st_code_pit | (uint32_t)seq.t[trk].st_code_rh << 16) ^
+                      (uint32_t)(seq.seed_lock >> trk & 1u) << 31);
 #endif
     if (!begin_main(h))
         return;
 #if BOARD_SMK37
     if (trk < NTRK && !is_drum(trk) && pl == PL_RAND) {   /* the phrase's seed, always in sight (SCALE types one) */
-        char sd[16];
-        smk_seed_txt(s_cat(sd, "SEED "), trk);
-        cv_text(232 - text_w(F_CAP, sd), 4, F_CAP, sd, K_DIM);
+        char sd[24];
+        int held = seq.seed_lock >> trk & 1u;
+        smk_seed_txt(s_cat(sd, held ? "HELD " : "SEED "), trk);
+        cv_text(232 - text_w(F_CAP, sd), 4, F_CAP, sd, held ? K_TEXT : K_DIM);
     }
 #endif
     if (is_drum(trk)) {

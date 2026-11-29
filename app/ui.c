@@ -1578,6 +1578,8 @@ static uint32_t smk_tick_keys(void);            /* (smk_panel.c, at the end) */
 static void smk_predict(void);
 static int smk_vel(int k);
 static void smk_button(int b);
+static void smk_button_up(int b);
+static void smk_hist_reset(void);
 static void smk_after_enc(int32_t *ev);
 static void smk_frame(void);
 static uint8_t smk_seed_mode;
@@ -4230,6 +4232,18 @@ static void act_save_slot(int slot)
 static void after_load(void)
 {
     bt_keep(bt.want);                            /* (Bluetooth stays as it is, whichever project) */
+#if BOARD_SMK37
+    for (int t = 0; t < NTRK; t++) {             /* the project's seeds (project.c smk_sv_*), else each track's own */
+        engine_seed_op(t, SEED_DEFAULT, 0);
+        if (smk_sv_p[t])
+            engine_seed_op(t, SEED_PIT, smk_sv_p[t] - 1);
+        if (smk_sv_r[t])
+            engine_seed_op(t, SEED_RH, smk_sv_r[t] - 1);
+        if (smk_sv_lock >> t & 1u)
+            engine_seed_op(t, SEED_LOCK, 0);
+    }
+    smk_hist_reset();
+#endif
     project_apply();
     apply_brain();
     for (int t = 0; t < NSEQT; t++)
@@ -4865,6 +4879,8 @@ static void input(void)
         if (i >= B_KNOBBANK) {                   /* KNOB BANK, FADER BANK, < >: the SMK-37's own (smk_panel.c) */
             if (btn & m)
                 smk_button((int)i);
+            else
+                smk_button_up((int)i);
             continue;
         }
 #endif
