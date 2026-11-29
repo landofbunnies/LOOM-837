@@ -149,6 +149,9 @@ static void smk_predict(void)
  * random tricks, jumps, ratchets and jitter: each loop rolls the same) or frees them. KNOB BANK held, < and > step back
  * and on through the seeds (or dice) played (the last SMK_NH, newest first), each held as it comes */
 #define SMK_NH 16
+static uint8_t smk_fb_dn, smk_fb_used;
+static void smk_kbank_turn(void);
+static void smk_fbank_turn(void);
 static uint16_t smk_hp[NTRK][SMK_NH], smk_hr[NTRK][SMK_NH], smk_hd[NTRK][SMK_NH];
 static uint8_t smk_hn[NTRK], smk_hpos[NTRK], smk_dn[NTRK], smk_dpos[NTRK], smk_kb_dn, smk_kb_walk;
 static void smk_hist_reset(void)
@@ -270,43 +273,66 @@ static void smk_button_up(int b)
 {
     if (b == B_KNOBBANK && smk_kb_dn) {
         smk_kb_dn = 0;
-        if (!smk_kb_walk && (smk_seed_here() || smk_dice_here()))
-            smk_seed_hold();
+        if (!smk_kb_walk) {
+            if (smk_seed_here() || smk_dice_here())
+                smk_seed_hold();
+            else
+                smk_kbank_turn();
+        }
+    }
+    if (b == B_FADERBANK && smk_fb_dn) {
+        smk_fb_dn = 0;
+        if (!smk_fb_used)
+            smk_fbank_turn();
     }
 }
 
-/* ---- the buttons only the SMK-37 has (ui.c's input: never LOOM-8's own button code) */
-static void smk_button(int b)
+/* ---- the buttons only the SMK-37 has (ui.c's input: never LOOM-8's own button code). KNOB BANK and FADER BANK act
+ * when let go: KNOB BANK held and FADER BANK pressed is undo, FADER BANK held and KNOB BANK pressed redo (ui.c do_undo,
+ * PATCH + SEQ REC / SEQ PLAY's) */
+static void smk_kbank_turn(void)
+{
+    if (smk_kbank && ui.page == smk_kbank_to) {
+        ui.page = smk_kbank_from;
+        ui.touched = -1;
+        smk_kbank = 0;
+    } else {
+        smk_kbank_from = ui.page;
+        page_turn(1);
+        smk_kbank_to = ui.page;
+        smk_kbank = ui.page != smk_kbank_from;
+        if (!smk_kbank)
+            say("KNOB BANK", "one page here");
+    }
+}
+static void smk_fbank_turn(void)
 {
     static const char *const FB[4] = {"T1-T4 levels", "T5-T8 levels", "sends to FX I", "sends to FX II"};
-    if ((b == B_PREV || b == B_NEXT) && smk_kb_dn && (smk_seed_here() || smk_dice_here())) {
+    smk_fbank = (uint8_t)((smk_fbank + 1u) & 3u);
+    if (smk_fbank < 2)
+        smk_fhalf = smk_fbank;
+    smk_flive = 0;                                /* (soft takeover again) */
+    for (int f = 0; f < 4; f++)
+        smk_fseen[f] = (uint8_t)plat_fader(f);
+    say("FADERS", FB[smk_fbank]);
+}
+static void smk_button(int b)
+{
+    if ((b == B_FADERBANK && smk_kb_dn) || (b == B_KNOBBANK && smk_fb_dn)) {   /* the two together: undo, redo */
+        if (!ui.ask)
+            do_undo(b == B_KNOBBANK);
+        smk_kb_dn = smk_fb_dn = 1;
+        smk_kb_walk = smk_fb_used = 1;            /* (neither acts when let go) */
+    } else if ((b == B_PREV || b == B_NEXT) && smk_kb_dn && (smk_seed_here() || smk_dice_here())) {
         smk_seed_walk(b == B_PREV ? 1 : -1);
-    } else if (b == B_KNOBBANK && (smk_seed_here() || smk_dice_here())) {
+    } else if (b == B_KNOBBANK) {
         smk_kb_dn = 1;                            /* (its tap, on release: smk_button_up) */
         smk_kb_walk = 0;
+    } else if (b == B_FADERBANK) {
+        smk_fb_dn = 1;
+        smk_fb_used = 0;
     } else if (b == B_PREV || b == B_NEXT) {
         smk_sel = (int8_t)(smk_sel + (b == B_NEXT ? 1 : -1));
-    } else if (b == B_KNOBBANK) {
-        if (smk_kbank && ui.page == smk_kbank_to) {
-            ui.page = smk_kbank_from;
-            ui.touched = -1;
-            smk_kbank = 0;
-        } else {
-            smk_kbank_from = ui.page;
-            page_turn(1);
-            smk_kbank_to = ui.page;
-            smk_kbank = ui.page != smk_kbank_from;
-            if (!smk_kbank)
-                say("KNOB BANK", "one page here");
-        }
-    } else if (b == B_FADERBANK) {
-        smk_fbank = (uint8_t)((smk_fbank + 1u) & 3u);
-        if (smk_fbank < 2)
-            smk_fhalf = smk_fbank;
-        smk_flive = 0;                            /* (soft takeover again) */
-        for (int f = 0; f < 4; f++)
-            smk_fseen[f] = (uint8_t)plat_fader(f);
-        say("FADERS", FB[smk_fbank]);
     }
 }
 /* after the encoders: < and > as K2's steps (but never the tempo) */
@@ -368,6 +394,7 @@ static void smk_frame(void)
     if (t < 0 || t >= NTRK)
         t = is_aux(t) ? inst_trk() : -1;
     pw = plat_wheel_pitch();
+    mw = plat_wheel_mod();
     if (smk_bend_trk != 0xFF && (int)smk_bend_trk != t) {   /* another track on the screen: the last one let go */
         engine_wheel_bend(smk_bend_trk, 0);
         smk_bend_trk = 0xFF;
@@ -375,19 +402,20 @@ static void smk_frame(void)
     }
     if (t >= 0 && t < NTRK && !is_drum(t)) {
         int semi = tp_bend_semi(proj.trk[t].par[TP_BEND]), c = pw * (semi ? semi : 2) * 100 / 8192;
+        if (mw)                                   /* the mod wheel: vibrato, up to +-50 cents, 5.5 Hz */
+            c += (int)((float)mw * (50.0f / 127.0f) * fm_sinf((float)(plat_ms() % 182u) * (6.2831853f / 182.0f)));
         if (c != smk_bend_was) {
             engine_wheel_bend(t, c);
             smk_bend_was = (int16_t)c;
             smk_bend_trk = (uint8_t)(c ? t : 0xFF);
         }
     }
-    mw = plat_wheel_mod();
     if (smk_mod_trk != 0xFF && ((int)smk_mod_trk != t || !mw)) {   /* at rest, or another track: the saved amount */
         engine_set(smk_mod_trk, TP_LAMT, proj.trk[smk_mod_trk].par[TP_LAMT]);
         smk_mod_trk = 0xFF;
         smk_mod_was = 0;
     }
-    if (mw && t >= 0 && t < NTRK && mw != smk_mod_was) {
+    if (mw && t >= 0 && t < NTRK && mw != smk_mod_was && proj.trk[t].par[TP_LTYPE] % NLT != LT_OFF) {
         const tp_info_t *in = tp_info_par(TP_LAMT, proj.trk[t].par);
         int base = proj.trk[t].par[TP_LAMT];
         engine_set(t, TP_LAMT, base + mw * (in->hi - base) / 127);

@@ -29,10 +29,11 @@ Every hint, help card and message on the SMK-37 names the control printed on its
 | BT | SAVE. Held alone (about a second) and let go: Setup's MIDI settings |
 | OCTAVE- / OCTAVE+ | OCT- / OCT+ |
 | < / > | SELECT's step through the pages and lists (never the tempo) |
+| KNOB BANK + FADER BANK | hold KNOB BANK and press FADER BANK: undo; hold FADER BANK and press KNOB BANK: redo (as PATCH + SEQ REC / SEQ PLAY) |
 | KNOB BANK | the page's next page, and back (lit while there). On ARP's pages with the random player, and on SEQ's Steps and Bar: the holds (below) |
 | FADER BANK | the faders' bank: A T1-T4 levels, B T5-T8 levels, C sends to FX I, D sends to FX II (lit when not A) |
 | K1 | MASTER (the header shows a volume bar while it turns) |
-| K2 / K3 / K4 | SELECT / ALGORITHM / PRESETS |
+| K2 / K3 / K4 | SELECT / ALGORITHM / PRESETS. On SEQ's Steps and Bar, K4 steps through the track's sounds (K5 picks the pattern) |
 | K5-K8 | KNOB 1-4 |
 | 16 pads | the 16 white keys' jobs: steps, scenes, save slots, throws, tiles; pad 1-8 the top row. Lit in the track's colour |
 | keys F3-G5 | the FM-1's keys, with velocity. They always play: where the FM-1's white key would be a tile, the pad is |
@@ -40,7 +41,7 @@ Every hint, help card and message on the SMK-37 names the control printed on its
 | keys C3-E3, G#5-C6 | more notes; on a kit, its sounds (kick, snare, hat, open, clap low; the next five high) |
 | FADER 1-4 | the bank's four values; a fader acts once it moves |
 | pitch wheel | bends the track on the screen by its bend range (Play page) |
-| mod wheel | the track's LFO amount up to the top, while it is up |
+| mod wheel | vibrato on the track on the screen (up to a quarter tone either way); with the track's LFO on, its amount up to the top too |
 
 The wheels do nothing until they are really moved: the pitch wheel learns its centre wherever it rests, so a
 resting wheel never bends a track. KNOB BANK, FADER BANK, < and > have no help card (the FM-1 has no such buttons). Setup's HELP CARDS (GLOBE, Setup,

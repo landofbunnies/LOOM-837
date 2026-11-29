@@ -3180,8 +3180,13 @@ static void presets(int32_t e)
         } else if (is_drum(trk)) {
             ui.dsound = (uint8_t)((ui.dsound + d + DL_NSOUND) % DL_NSOUND);
             say("SOUND", DL_SOUND_NAME[ui.dsound]);
+#if BOARD_SMK37
+        } else if (!is_aux(trk))                 /* the SMK-37: K4 the track's sounds (K5 picks the pattern) */
+            preset_step(trk, d);
+#else
         } else if ((ui.btn >> B_SEQ & 1u) && !is_aux(trk))   /* SEQ held (the keys a keyboard): the track's sound */
             preset_step(trk, d);
+#endif
         else if (is_seqt(trk))
             pattern_pick(trk, cur_pat(trk) + d);
         break;
