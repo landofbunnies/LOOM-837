@@ -517,7 +517,7 @@ index 0dc0b1f..8a0bbd4 100644
  #define PLAT_DATA_OK(off, n) (plat_in((off), (n), PLAT_DATA_LO, PLAT_DATA_HI) || \
                                plat_in((off), (n), PLAT_XDATA0_LO, PLAT_XDATA0_HI) || \
 diff --git a/tools/build.py b/tools/build.py
-index c05da15..950010a 100755
+index c05da15..91cfedf 100755
 --- a/tools/build.py
 +++ b/tools/build.py
 @@ -420,6 +420,24 @@ SDK_SHA256 = {
@@ -642,6 +642,15 @@ index c05da15..950010a 100755
                  h.update(str(f.relative_to(d)).encode())
                  h.update(f.read_bytes())
      return int.from_bytes(h.digest()[:4], "little")
+@@ -1815,7 +1847,7 @@ APP_END = 0x93000                   # the normal app area's end (felucca-bsp's F
+ 
+ def app_end():
+     """the app area's end: fm1.toml app_end, or FM1B_APP_END in the environment; None when neither sets it (0x93000)"""
+-    v = os.environ.get("FM1B_APP_END") or CONF.get("app_end")
++    v = os.environ.get("FM1B_APP_END") or (BOARD == "smk37" and CONF.get("app_end_smk37")) or CONF.get("app_end")
+     if v in (None, ""):
+         if CONF.get("app_clear_end") is not None:
+             raise SystemExit("fm1.toml app_clear_end needs app_end (it is what an install of this app's bigger slot "
 @@ -2246,8 +2278,13 @@ def build_rfm1():
  
  def main():

@@ -35,17 +35,8 @@ models: [pro, elite, mke]   # Elite is the owner's unit and the only one tested 
 keys:
   middle: fm1               # keys 5..31 (F3..G5) = the FM-1's 27 keys, velocity from the unit's factory curves
   outer: extend             # synth tracks: more notes
-  outer_drums:              # on the kit track (T1): kit sounds
-    C3: kick
-    C#3: rim
-    D3: snare
-    D#3: clap
-    E3: closed hat
-    G#5: open hat
-    A5: tom
-    A#5: cowbell
-    B5: crash
-    C6: ride               # final list follows the kit's own key order; adjusted at mapping time
+  outer_drums: "on a kit: its sounds in the kit's key order, sound 1-5 on C3..E3 (kick, snare, hat, open, clap
+                in the default kit), 6-10 on G#5..C6"
   white_keys: notes         # the white-key jobs (steps, tiles) moved to the pads; the white keys always play
   black_keys: picks_where_used   # on Mix, kit edit, Bar and Arrange the black keys keep their FM-1 pick jobs
                             # (tracks, kit key, bars, scene mutes); everywhere else they play notes
@@ -78,7 +69,7 @@ wheels:
     range: track            # the selected track's own bend range (Play page)
     applies_to: selected
   mod:
-    target: vibrato         # or the selected track's LFO amount, whichever fits LOOM-8's mod paths; decided at mapping
+    target: lfo_amount      # the selected track's LFO amount, live up to its top (the saved amount at rest)
   calibration: auto
 
 rules:
@@ -119,7 +110,7 @@ buttons:
                             # manual's SMK edition use the SMK's printed names (PATCH, CHORD, NOTE REPEAT, SCALE, PARA,
                             # GLOBE, BT, SEQ PLAY, SEQ REC, OCTAVE-/+, K1..K8). The FM-1 build keeps its own names.
   extra:
-    KNOB BANK: "K5-K8 switch to the page's next four values where a page has more (LED lit on the second bank)"
+    KNOB BANK: "the page's next page and back (LOOM-8's pages have four knobs each; lit while there)"
     FADER BANK: "fader bank A, B, C, D"
     "<": page back (like K2, never tempo)
     ">": page forward
@@ -157,19 +148,20 @@ flash:                      # LOOM-8's FM-1 map crosses the SMK's protected rang
     - "sample bank 0xE5000-0xFBFFF: inside USR 0xF4000-0xFDFFF (do not write)"
     - "OBJ_BLE 0xFC000: inside USR"
   smk_map:                  # as built (fm1-base plat.h, felucca-bsp fm1_flash_policy.h, app.h, dsp/sample.h)
-    app: "0x04000-0x96FFF (as on the FM-1; app_end 0x97000, PRCT 0x97000)"
-    pool: "0x97000-0xAAFFF (the projects and user presets, 20 sectors, as on the FM-1)"
-    pairs: "OBJ_PANEL 0xAB000, OBJ_PRESETS 0xAD000, OBJ_BLE 0xAF000"
-    samples_1: "0xB1000-0xBAFFF (40 KB)"
+    app: "0x04000-0x97FFF (fm1.toml app_end_smk37 0x98000: a sector more than the FM-1's, for the panel code)"
+    pool: "0x98000-0xABFFF (the projects and user presets, 20 sectors)"
+    pairs: "OBJ_PANEL 0xAC000, OBJ_PRESETS 0xAE000, OBJ_BLE 0xB0000"
+    samples_1: "0xB2000-0xBAFFF (36 KB)"
     staging: "0xBB000-0xBFFFF: the update's staging and record 0xBFF00, backup journal, crash history, debug stats"
     resources: "0xC2000-0xD7FFF (the 909 cymbals and large type, 88 KB; the loader erases the stock 'usrdata'
                 marker sector 0xEA000 before its first write)"
     samples_2: "0xD8000-0xE9FFF (72 KB)"
     untouched: "0x0-0x3FFF, BTIF 0xC0000, USRTRIM 0xC1000, 0xEB000-0xF3FFF, USR 0xF4000-0xFDFFF, 0xFE000, key_mac"
-  consequence: "the user sample bank is 112 KB (FM-1: 200 KB). 0xEB000-0xF3FFF (36 KB) could be added if the
+  consequence: "the user sample bank is 108 KB (FM-1: 200 KB). 0xEB000-0xF3FFF (36 KB) could be added if the
                 owner's flash backup shows it empty"
   fm1_check: "smk37/verify_fm1.sh: the FM-1 build byte-identical to upstream at c9b9712 (same FM1B_BUILD_ID)"
 
+ram: "the SMK build gives one 2 KB effects block (EFX_NB 77 of 78) to the panel's state"
 open_questions:
   - "flash: after the backup, check whether 0xEA000-0xF3FFF is all 0xFF on the owner's unit; then choose sample
      room vs. keeping that range untouched"

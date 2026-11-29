@@ -173,8 +173,14 @@ static int page_group(int p)
     return 0;
 }
 static int group_n(int g);                           /* the pages a button has now (the track decides) */
+#if BOARD_SMK37
+#define BN_SEL "SCALE"                               /* (a control named inside a literal: "press " BN_SEL) */
+#include "smk_text.h"                                /* BTN_LABEL in the SMK-37's printed names, smk_txt */
+#else
 static const char *const BTN_LABEL[NB] = {"FX", "SEL", "ENV", "LFO", "EDIT", "GLO", "HOME", "SAVE", "ARP", "SEQ",
                                           "PLAY", "REC", "OCT-", "OCT+"};
+#define BN_SEL "SEL"
+#endif
 
 /* the tracks: 1-8, then the aux tracks (the tag's short names, the pages' long ones) */
 static const char *const TRACK_NAME[NALLTRK] = {"T1", "T2", "T3", "T4", "T5", "T6", "T7", "T8", "COND", "THROW",
@@ -2991,6 +2997,15 @@ static int32_t bot_part(int32_t x, int32_t y, const char *s, uint32_t n, const f
             b[k] = 0;
             int enc = s_eq(b, "SELECT") || s_eq(b, "ALGO") || s_eq(b, "PRESET") || s_eq(b, "KNOBS");
             int32_t pad = enc ? BOT_PAD_E : BOT_PAD;
+#if BOARD_SMK37
+            {   /* the SMK-37's printed name on the cap */
+                char t[sizeof b];
+                smk_txt(t, sizeof t, b);
+                for (k = 0; t[k]; k++)
+                    b[k] = t[k];
+                b[k] = 0;
+            }
+#endif
             w = text_w(&FONT_XS, b) + 2 * pad;
             if (draw) {
                 cv_round(x, y, w, BOT_PH, enc ? 7 : 2, K_TEXT);
@@ -3014,6 +3029,15 @@ static int32_t bot_part(int32_t x, int32_t y, const char *s, uint32_t n, const f
     for (i = 0; c + i < n && i < sizeof b - 1u; i++)
         b[i] = s[c + i];
     b[i] = 0;
+#if BOARD_SMK37
+    {   /* "KNOB 1 fine": the SMK-37's names in the words too */
+        char t[sizeof b];
+        smk_txt(t, sizeof t, b);
+        for (i = 0; t[i]; i++)
+            b[i] = t[i];
+        b[i] = 0;
+    }
+#endif
     if (draw)
         cv_text(x, cap_y(y, BOT_PH, job), job, b, c ? K_TEXT : K_DIM);
     return x + text_w(job, b) - x0;
@@ -3277,9 +3301,16 @@ static void card_paint(int i)
     if (i >= 0) {
         cv_text(x + 10, cap_y(y - 30, 20, &FONT_B), &FONT_B, CARD[i].title, K_TEXT);
         cv_rect(18, y - 6, 204, 1, K_DIM);
+#if BOARD_SMK37
+        char t1[160], t2[160];                       /* (the SMK-37's names: smk_text.h) */
+        y = wrap(20, y, 200, &FONT_S, smk_txt(t1, sizeof t1, CARD[i].l1), K_TEXT);
+        if (CARD[i].l2)
+            y = wrap(20, y + 4, 200, &FONT_S, smk_txt(t2, sizeof t2, CARD[i].l2), K_DIM);
+#else
         y = wrap(20, y, 200, &FONT_S, CARD[i].l1, K_TEXT);
         if (CARD[i].l2)
             y = wrap(20, y + 4, 200, &FONT_S, CARD[i].l2, K_DIM);
+#endif
     }
 }
 
@@ -3367,8 +3398,8 @@ static void list_bt_audio(void)
         bt_ix[n] = (uint8_t)i;
         list_add(bt_nm[n++], "new", LK_ACTION, A_BT_DEV);
     }
-    s_cat(bt_note, look ? (n ? "pick one and press SEL" : "looking for devices...")
-                        : n ? "pick one and press SEL" : "none found. In pairing mode?");
+    s_cat(bt_note, look ? (n ? "pick one and press " BN_SEL : "looking for devices...")
+                        : n ? "pick one and press " BN_SEL : "none found. In pairing mode?");
     list_add(ACTION_NAME[A_BT_LOOK], look ? "looking" : "", LK_ACTION, A_BT_LOOK);
     if (k) {
         char nm[17];
@@ -3382,14 +3413,14 @@ static void list_bt_dev(void)
 {
     int n;
     if (btdev_busy()) {
-        list_note(btdev_ready() ? "Press SEL to disconnect" : "connecting...");
+        list_note(btdev_ready() ? "Press " BN_SEL " to disconnect" : "connecting...");
         list_add(ACTION_NAME[A_BT_DISCONNECT], btdev_name(), LK_ACTION, A_BT_DISCONNECT);
         return;
     }
     list_note("");
     for (n = 0; n < BT_ROWS && btdev_found(n, bt_nm[n], 0); n++)
         list_add(bt_nm[n], "found", LK_ACTION, A_BT_DEV);
-    s_cat(bt_note, n ? "pick one and press SEL" : plat_ms() - bt.t0 < 8000u ? "looking for MIDI devices..."
+    s_cat(bt_note, n ? "pick one and press " BN_SEL : plat_ms() - bt.t0 < 8000u ? "looking for MIDI devices..."
                                                      : "none found yet. Is it on?");
 }
 /* the first empty pattern of a track (its steps all empty), not the one shown; -1 none */
@@ -7645,7 +7676,7 @@ static void draw_mod(void)
     if (!L) {
         num_s((uint32_t)pt + 1u, s_cat(t, "No lanes on P"));
         text_c(120, LY(34, 16), &FONT_B, t, K_TEXT);
-        text_c(120, LY(58, 44), LY(&FONT_S, F_CAP), ui.mod_learn ? "Turn the knob it is to move" : "Press SEL to add one", K_DIM);
+        text_c(120, LY(58, 44), LY(&FONT_S, F_CAP), ui.mod_learn ? "Turn the knob it is to move" : "Press " BN_SEL " to add one", K_DIM);
         if (!ui.mod_learn)
             text_c(120, LY(74, 60), LY(&FONT_S, F_CAP), "or LEARN it from a knob", K_DIM);
         main_blit();

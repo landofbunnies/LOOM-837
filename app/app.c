@@ -29,12 +29,12 @@ static int load_force = -1;             /* the script's "load N": the guard sees
 
 _Static_assert(OBJ_NOBJ == 26 && OBJ_PROJ0 == 2, "the store map lists every object (APP_STORE_MAP)");
 #if BOARD_SMK37
-_Static_assert(SMP_REG0 >= 0xB1000u && SMP_REG0 + SMP_REG0_SIZE == PLAT_DATA_HI,
+_Static_assert(SMP_REG0 >= 0xB2000u && SMP_REG0 + SMP_REG0_SIZE == PLAT_DATA_HI,
                "the user sample bank's first window: after OBJ_BLE's pair, up to the update's staging");
 _Static_assert(SMP_REG1 == APP_RES_BASE + APP_RES_SECTORS * 0x1000u && SMP_REG1 + SMP_REG1_SIZE == PLAT_XDATA1_HI &&
                APP_RES_BASE == PLAT_XDATA1_LO,
                "the user sample bank's other window: USRFLASH after the resource region, to its end (plat.h)");
-_Static_assert(APP_STORE_POOL_BASE + APP_STORE_POOL_N * 0x1000u <= 0xAB000u,
+_Static_assert(APP_STORE_POOL_BASE >= PLAT_DATA_LO && APP_STORE_POOL_BASE + APP_STORE_POOL_N * 0x1000u <= 0xAC000u,
                "the pool below OBJ_PANEL's pair (app.h)");
 #else
 _Static_assert(SMP_REG0 >= 0xC1000u && SMP_REG0 + SMP_REG0_SIZE <= 0xDC000u && SMP_REG0 >= PLAT_DATA_LO,
@@ -65,6 +65,9 @@ void loom_lights(uint32_t buttons, uint32_t keys, int glow, uint32_t dim_keys, i
         b = (b & ~play) | (buttons & play ? LED_PLAY_GREEN : 0u);
         dim = (dim & ~play) | (dim & play ? LED_PLAY_GREEN : 0u);
     }
+#if BOARD_SMK37
+    b |= smk_lights(keys, dim_keys & ~keys);        /* the pads in the track's colour; KNOB / FADER BANK */
+#endif
     plat_lights(b, keys, dim, dim_keys & ~keys, glow || dim_keys ? 2 : 0);
 }
 

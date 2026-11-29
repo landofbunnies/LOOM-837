@@ -52,6 +52,9 @@ float efx_lfo_hz(int v, float bpm);          /* an EK_SYNC knob (the LFO's rate)
  * mirror's RAM: a slot that finds none passes dry, as always */
 #if FM1B_MIRROR
 #define EFX_NB 76
+#elif BOARD_SMK37                                /* the SMK-37: one block for its panel's state (the pads, faders, wheels,
+                                                  * the keys' second routes: ui.c SMK) */
+#define EFX_NB 77
 #else
 #define EFX_NB 78
 #endif

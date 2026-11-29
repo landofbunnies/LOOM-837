@@ -42,9 +42,9 @@
 #define SMP_NENT (SMP_NUSER + SMP_NFENT)  /* the bank's entries: the user slots and the factory set's */
 #define SMP_NAME 12
 #define SMP_NREG 2                        /* the bank's windows, in the order it fills them */
-#if BOARD_SMK37                           /* the SMK-37 (app.h's map): 112 KB */
-#define SMP_REG0 0xB1000u                 /* the store window's tail, up to the update's staging: 40 KB */
-#define SMP_REG0_SIZE 0xA000u
+#if BOARD_SMK37                           /* the SMK-37 (app.h's map): 108 KB */
+#define SMP_REG0 0xB2000u                 /* the store window's tail, up to the update's staging: 36 KB */
+#define SMP_REG0_SIZE (0xBB000u - SMP_REG0)
 #define SMP_REG1 0xD8000u                 /* USRFLASH after the resource region, up to its stock marker: 72 KB */
 #define SMP_REG1_SIZE (0xEA000u - SMP_REG1)
 #else

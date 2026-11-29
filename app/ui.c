@@ -24,6 +24,10 @@ static uint32_t sp_in_t;
 static void say_as(const char *a, const char *b, uint32_t flags)
 {
     uint32_t i;
+#if BOARD_SMK37
+    char t[64];                                  /* the second line names controls: the SMK-37's (the first is a title) */
+    b = smk_txt(t, sizeof t, b);
+#endif
     sp_msg(a, b, flags);
     for (i = 0; i < sizeof ui.msg[0] - 1u && a && a[i]; i++)
         ui.msg[0][i] = a[i];
@@ -1568,10 +1572,22 @@ static volatile uint32_t tk_keys;           /* (tick -> main loop) the keys down
 static uint32_t tk_mine;                    /* (main loop) the keys held whose note the tick plays (KM_PLAY's) */
 static uint32_t tk_miss, tk_fast;           /* (host) presses the tick played wrongly / played at once */
 static int key_plays(int k, int *tr, int *nt);
+#if BOARD_SMK37
+static uint32_t smk_tick_keys(void);            /* (smk_panel.c, at the end) */
+static void smk_predict(void);
+static int smk_vel(int k);
+static void smk_button(int b);
+static void smk_after_enc(int32_t *ev);
+static void smk_frame(void);
+#endif
 void app_tick(void)
 {
     static uint32_t was;
+#if BOARD_SMK37
+    uint32_t now = smk_tick_keys(), ch = now ^ was;   /* (the pads as the white keys; the keybed's own notes) */
+#else
     uint32_t now = plat_keys(), ch = now ^ was;
+#endif
     was = now;
     for (int k = 0; ch; k++, ch >>= 1) {
         uint16_t r;
@@ -1581,7 +1597,11 @@ void app_tick(void)
             r = tk_route[k];
             tk_on[k] = r;
             if (r)
+#if BOARD_SMK37
+                engine_key((r - 1u) >> 8, (r - 1u) & 0xFFu, 1, smk_vel(k));   /* (the key's or pad's velocity) */
+#else
                 engine_key((r - 1u) >> 8, (r - 1u) & 0xFFu, 1, 127);
+#endif
         } else if ((r = tk_on[k]) != 0)          /* up: what it played, off */
             engine_key((r - 1u) >> 8, (r - 1u) & 0xFFu, 0, 0);
     }
@@ -1613,6 +1633,9 @@ static void tk_predict(void)
         int t, n;
         tk_route[k] = key_plays(k, &t, &n) ? TK_PACK(t, n) : 0;
     }
+#if BOARD_SMK37
+    smk_predict();
+#endif
 }
 static void key_down(int k)
 {
@@ -4772,6 +4795,9 @@ static void input(void)
 {
     uint32_t btn = plat_buttons(), keys = tk_keys, ch, i;   /* (the keys as the tick saw them: app_tick) */
     int32_t e, ev[NE];
+#if BOARD_SMK37
+    smk_frame();                                 /* the faders and wheels */
+#endif
     ch = btn ^ ui.btn;
     ui.btn = btn;
     if (ch || keys != ui.keys)
@@ -4781,6 +4807,13 @@ static void input(void)
         int hold = i != B_PLAY;
         if (!(ch & m))
             continue;
+#if BOARD_SMK37
+        if (i >= B_KNOBBANK) {                   /* KNOB BANK, FADER BANK, < >: the SMK-37's own (smk_panel.c) */
+            if (btn & m)
+                smk_button((int)i);
+            continue;
+        }
+#endif
         if (btn & m) {
             ui.any_btn = 1;
             ui.card = 0;
@@ -4884,6 +4917,9 @@ static void input(void)
             ui.card = 0;
             ui.btn_used |= btn;
         }
+#if BOARD_SMK37
+    smk_after_enc(ev);
+#endif
     if (btn || keys || ch)
         ui.act_t = plat_ms();
     if (ui.ask)
@@ -5183,8 +5219,16 @@ static void sp_parts(const char *s)
                     w[m] = 0;
                     if (a)
                         sp_cat(" and ");
+#if BOARD_SMK37
+                    {   /* the SMK-37's printed names, spoken */
+                        char t[16];
+                        sp_cat(s_eq(w, "KEYS") ? "keys" : s_eq(w, "WHITE") ? "pads" : s_eq(w, "BLACK") ? "black keys"
+                               : s_eq(w, "KNOBS") ? "knobs K5 to K8" : smk_txt(t, sizeof t, w));
+                    }
+#else
                     sp_cat(s_eq(w, "KEYS") ? "keys" : s_eq(w, "WHITE") ? "white keys" : s_eq(w, "BLACK") ? "black keys"
                            : s_eq(w, "PRESET") ? "PRESETS" : s_eq(w, "KNOBS") ? "knobs" : w);
+#endif
                     a = j + 1;
                 }
             if (!colon)
@@ -5849,3 +5893,8 @@ void ui_redraw(void)                             /* every band drawn again at th
     for (uint32_t i = 0; i < sizeof ui.sig / sizeof ui.sig[0]; i++)
         ui.sig[i] = 0;
 }
+
+#if BOARD_SMK37
+static void smk_button(int b);
+#include "smk_panel.c"                              /* the SMK-37's pads, keys, faders, wheels */
+#endif

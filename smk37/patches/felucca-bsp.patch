@@ -786,7 +786,7 @@ index 0000000..2588f39
 +    FM1_LCD_SPI_BAUD = fm1_lcd_cur_baud;
 +}
 diff --git a/chip/fm1_flash_policy.h b/chip/fm1_flash_policy.h
-index f061e66..e63293e 100644
+index f061e66..07c2803 100644
 --- a/chip/fm1_flash_policy.h
 +++ b/chip/fm1_flash_policy.h
 @@ -43,6 +43,62 @@
@@ -836,7 +836,7 @@ index f061e66..e63293e 100644
 +#define FL_WIN_SAFE(lo, hi) ((lo) % 0x1000u == 0u && (hi) % 0x1000u == 0u && (lo) <= (hi) && \
 +    (lo) >= FL_HEAD_HI && (hi) <= FL_KEYMAC_LO && ((hi) <= FL_CAL_LO || (lo) >= FL_CAL_HI) && \
 +    ((hi) <= FL_USRRES_LO || (lo) >= FL_USRRES_HI))
-+_Static_assert(FL_APP_END <= 0x97000u, "SMK-37: the app area must end at or below 0x97000");
++_Static_assert(FL_APP_END <= 0x9D000u, "SMK-37: the app area ends in the stock app area (0x9D000)");
 +_Static_assert(FL_WIN_SAFE(FL_DATA_LO, FL_DATA_HI), "SMK-37: FL_DATA overlaps a protected range");
 +_Static_assert(FL_WIN_SAFE(FL_OTA_LO, FL_OTA_HI) && FL_OTA_HI == FL_CAL_LO, "SMK-37: FL_OTA");
 +_Static_assert(FL_WIN_SAFE(FL_AUTO_LO, FL_AUTO_HI), "SMK-37: USRFLASH (FL_AUTO) overlaps a protected range");

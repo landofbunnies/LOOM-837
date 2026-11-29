@@ -43,17 +43,18 @@ enum { OBJ_PANEL, OBJ_PRESETS, OBJ_PROJ0, OBJ_UP0 = OBJ_PROJ0 + NPROJ * PROJ_NOB
 #if BOARD_SMK37
 /* The M-Vave SMK-37 (fm1-base plat.h; felucca-bsp fm1_flash_policy.h): the store keeps to the stock VM,
  * 0x97000..0xBAFFF (the staging at 0xBB000, then BTIF and the unit's calibration 0xC0000..0xC1FFF, never written):
- *   0x97000..0xAAFFF  the pool (20 sectors, as on the FM-1; no older pairs to move: APP_STORE_POOL_OLD = N)
- *   0xAB000           OBJ_PANEL, 0xAD000 OBJ_PRESETS, 0xAF000 OBJ_BLE (a pair each)
- *   0xB1000..0xBAFFF  the sample bank's first window (40 KB)
+ *   0x04000..0x97FFF  the app (fm1.toml app_end_smk37: a sector more than the FM-1's, for the panel's code)
+ *   0x98000..0xABFFF  the pool (20 sectors, as on the FM-1; no older pairs to move: APP_STORE_POOL_OLD = N)
+ *   0xAC000           OBJ_PANEL, 0xAE000 OBJ_PRESETS, 0xB0000 OBJ_BLE (a pair each)
+ *   0xB2000..0xBAFFF  the sample bank's first window (36 KB)
  * and in USRFLASH (PLAT_XDATA1, 0xC2000..0xE9FFF): the resource region 0xC2000..0xD7FFF (22 sectors), the sample
- * bank's second window 0xD8000..0xE9FFF (72 KB). 112 KB of samples, against the FM-1's 200 */
-#define APP_STORE_MAP {0xAB000u, 0xAD000u, \
-    0x97000u, 0x97000u, 0x97000u, 0x97000u, 0x97000u, 0x97000u, 0x97000u, \
-    0x97000u, 0x97000u, 0x97000u, 0x97000u, 0x97000u, 0x97000u, 0x97000u, \
-    0x97000u, 0x97000u, 0x97000u, 0x97000u, 0x97000u, 0x97000u, 0x97000u, \
-    0x97000u, 0x97000u,                 /* the projects, OBJ_UP0, OBJ_UP1: pooled (no pair; not read) */ \
-    0xAF000u}                          /* OBJ_BLE */
+ * bank's second window 0xD8000..0xE9FFF (72 KB). 108 KB of samples, against the FM-1's 200 */
+#define APP_STORE_MAP {0xAC000u, 0xAE000u, \
+    0x98000u, 0x98000u, 0x98000u, 0x98000u, 0x98000u, 0x98000u, 0x98000u, \
+    0x98000u, 0x98000u, 0x98000u, 0x98000u, 0x98000u, 0x98000u, 0x98000u, \
+    0x98000u, 0x98000u, 0x98000u, 0x98000u, 0x98000u, 0x98000u, 0x98000u, \
+    0x98000u, 0x98000u,                 /* the projects, OBJ_UP0, OBJ_UP1: pooled (no pair; not read) */ \
+    0xB0000u}                          /* OBJ_BLE */
 #else
 #define APP_STORE_MAP {0xDC000u, 0xDE000u, \
     0x97000u, 0x99000u, 0x9B000u, 0x9D000u, 0x9F000u, 0xA1000u, 0xA3000u, \
@@ -68,7 +69,11 @@ enum { OBJ_PANEL, OBJ_PRESETS, OBJ_PROJ0, OBJ_UP0 = OBJ_PROJ0 + NPROJ * PROJ_NOB
  * project.c). The A/B pairs' copies move into the pool at the first boot (st_pool_boot); 0xAB000..0xC0FFF (22
  * sectors, 88 KB) are then free for the 909 samples' resource region */
 #define APP_STORE_POOL
+#if BOARD_SMK37
+#define APP_STORE_POOL_BASE 0x98000u
+#else
 #define APP_STORE_POOL_BASE 0x97000u
+#endif
 #define APP_STORE_POOL_N 20u
 #if BOARD_SMK37
 #define APP_STORE_POOL_OLD 20u

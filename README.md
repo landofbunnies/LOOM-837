@@ -10,6 +10,7 @@ and a compressor on the master, scenes and a song. MIDI over USB, Bluetooth and 
 from [Felucca](https://github.com/hugelton/Felucca) by Leo Kuroshita (Hügelton Instruments), with X0X's sequencer
 discipline and Polly's menu paradigm.
 
+- **M-Vave SMK-37:** see [SMK-37 instructions](SMK37.md).
 - **Read the manual**: [docs/MANUAL.md](docs/MANUAL.md), with a ten-minute quick start, every page and gesture, and screenshots
 - **Try it in your browser** (no FM-1 needed): <https://charlesvestal.github.io/fm1-loom/emu/>
 - **Install it** (Chrome or Edge, with the FM-1 plugged in): <https://charlesvestal.github.io/fm1-loom/install/>
