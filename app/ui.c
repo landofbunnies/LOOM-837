@@ -27,6 +27,7 @@ static void say_as(const char *a, const char *b, uint32_t flags)
 #if BOARD_SMK37
     char t[64];                                  /* the second line names controls: the SMK-37's (the first is a title) */
     b = smk_txt(t, sizeof t, b);
+    smk_vol_show = 0;                            /* (another message: no volume bar) */
 #endif
     sp_msg(a, b, flags);
     for (i = 0; i < sizeof ui.msg[0] - 1u && a && a[i]; i++)
@@ -2306,6 +2307,9 @@ static void holds(void)
     uint32_t now = plat_ms();
     for (int b = 0; b < NB; b++)
         if (ui.btn == 1u << b && !ui.keys && b != B_HOME && !(ui.btn_used >> b & 1u) &&
+#if BOARD_SMK37
+            b < B_KNOBBANK &&                    /* (KNOB BANK, FADER BANK, < >: no help card) */
+#endif
             now - ui.btn_t[b] >= CARD_MS) {
             ui.card = (uint8_t)(b + 1);
             ui.btn_used |= 1u << b;

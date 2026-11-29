@@ -15,6 +15,8 @@ static const char *const BTN_LABEL[NB] = {"FX", "SCALE", "CHORD", "NOTE REPEAT",
                                           "FADER BANK", "<", ">"};
 
 /* seeds (smk37-port.yaml): a code as four digits, a random player's codes as the page shows them */
+static uint8_t smk_vol_show;                       /* the header's message is K1's volume bar (pages.c) */
+static uint16_t smk_vol;                           /* its value, plat_master's 0..4096 */
 static uint16_t smk_band_code = 0xFFFFu;           /* the band's seed (RANDOMIZE PRESETS, a new project): unknown */
 static char *smk_code4(char *o, uint32_t c)        /* "0420" */
 {

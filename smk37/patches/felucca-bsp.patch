@@ -33,10 +33,10 @@ index 0000000..b3a5a66
 +static void fm1_adc_init(void) {}
 diff --git a/boards/smk37/fm1_input.h b/boards/smk37/fm1_input.h
 new file mode 100644
-index 0000000..1238bb3
+index 0000000..e3eaca4
 --- /dev/null
 +++ b/boards/smk37/fm1_input.h
-@@ -0,0 +1,626 @@
+@@ -0,0 +1,638 @@
 +/* SPDX-License-Identifier: GPL-3.0-only
 + * Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments
 + * SMK-37 Pro port: Copyright (C) 2026 M. Geisler (genkigenki/makkuro)
@@ -626,41 +626,53 @@ index 0000000..1238bb3
 +    return -1;
 +}
 +
-+/* the wheels, self-calibrating: the pitch wheel's centre is where it rests at power-on (and follows a slow drift
-+ * at rest); each end widens to the furthest seen. Pitch -8192..8191 (a dead band of 12 counts at the centre), mod
-+ * 0..127 (up = a lower reading) */
-+static int32_t smk_pc, smk_plo, smk_phi, smk_mlo, smk_mhi;
++/* the wheels, self-calibrating. Nothing comes from a wheel until it has really moved (past 40 counts from where it
++ * rested): a rest point misread at power-on never bends or modulates by itself. The pitch wheel springs back, so
++ * wherever it stays still near its centre (within 40 counts, for ~0.4 s: the frames) is its centre; a held bend is
++ * further out and is never taken for it. Each end widens to the furthest seen. Pitch -8192..8191 (a dead band of 16
++ * counts), mod 0..127 (up = a lower reading; its rest the highest seen) */
++static int32_t smk_pc, smk_plo, smk_phi, smk_mlo, smk_mhi, smk_plast;
++static uint32_t smk_pstill;
++static uint8_t smk_parm, smk_marm;
 +static int32_t smk_wheel_pitch(void)
 +{
 +    int32_t r = fm1_in.wheel[0], d;
-+    if (!r)
++    if (!r || fm1_in.frames < 300u)              /* (the first half second: the converter settling) */
 +        return 0;
 +    if (!smk_pc)
-+        smk_pc = r, smk_plo = r - 60, smk_phi = r + 60;
++        smk_pc = smk_plast = r, smk_plo = r - 60, smk_phi = r + 60, smk_pstill = fm1_in.frames;
++    if (r > smk_plast + 3 || r + 3 < smk_plast)
++        smk_plast = r, smk_pstill = fm1_in.frames;
++    d = r - smk_pc;
++    if (d > -40 && d < 40 && fm1_in.frames - smk_pstill > 250u)
++        smk_pc = r, d = 0;                       /* still, near the centre: the centre (the rest drifts) */
++    if (d <= -40 || d >= 40)
++        smk_parm = 1;
++    if (!smk_parm || (d > -16 && d < 16))
++        return 0;
 +    if (r < smk_plo)
 +        smk_plo = r;
 +    if (r > smk_phi)
 +        smk_phi = r;
-+    d = r - smk_pc;
-+    if (d > -12 && d < 12) {
-+        smk_pc += d > 0 ? (d > 2) : -(d < -2);   /* (the rest drifts: follow it slowly) */
-+        return 0;
-+    }
-+    return d > 0 ? (d - 12) * 8191 / (smk_phi - smk_pc - 12 > 0 ? smk_phi - smk_pc - 12 : 1)
-+                 : (d + 12) * 8192 / (smk_pc - smk_plo - 12 > 0 ? smk_pc - smk_plo - 12 : 1);
++    return d > 0 ? (d - 16) * 8191 / (smk_phi - smk_pc - 16 > 0 ? smk_phi - smk_pc - 16 : 1)
++                 : (d + 16) * 8192 / (smk_pc - smk_plo - 16 > 0 ? smk_pc - smk_plo - 16 : 1);
 +}
 +static int32_t smk_wheel_mod(void)
 +{
 +    int32_t r = fm1_in.wheel[1], v;
-+    if (!r)
++    if (!r || fm1_in.frames < 300u)
 +        return 0;
 +    if (!smk_mhi)
 +        smk_mhi = r, smk_mlo = r - 100;          /* at rest it sits at the bottom (the highest reading) */
 +    if (r > smk_mhi)
 +        smk_mhi = r;
++    if (smk_mhi - r >= 40)
++        smk_marm = 1;
++    if (!smk_marm)
++        return 0;
 +    if (r < smk_mlo)
 +        smk_mlo = r;
-+    v = (smk_mhi - 6 - r) * 127 / (smk_mhi - 6 - smk_mlo > 0 ? smk_mhi - 6 - smk_mlo : 1);
++    v = (smk_mhi - 10 - r) * 127 / (smk_mhi - 10 - smk_mlo > 0 ? smk_mhi - 10 - smk_mlo : 1);
 +    return v < 0 ? 0 : v > 127 ? 127 : v;
 +}
 diff --git a/boards/smk37/fm1_lcd_hw.h b/boards/smk37/fm1_lcd_hw.h

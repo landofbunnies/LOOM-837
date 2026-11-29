@@ -188,7 +188,18 @@ static void smk_after_enc(int32_t *ev)
 /* ---- faders and wheels, once a pass of the input */
 static void smk_frame(void)
 {
+    static uint32_t vlast = 0xFFFFFFFFu;
+    uint32_t vm = plat_master();
     int pw, mw, t = sel_trk();
+    if (vlast != 0xFFFFFFFFu && (vm > vlast + 8u || vm + 8u < vlast)) {   /* K1 turned: the volume bar */
+        char b[8];
+        num_s(vm * 100u / 4096u, b);
+        say("VOLUME", b);
+        smk_vol = (uint16_t)vm;
+        smk_vol_show = 1;
+        vlast = vm;
+    } else if (vlast == 0xFFFFFFFFu)
+        vlast = vm;
     if (smk_kbank && ui.page != smk_kbank_to)
         smk_kbank = 0;                            /* (moved on: KNOB BANK's page left) */
     if (!smk_fready) {

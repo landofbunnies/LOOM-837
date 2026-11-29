@@ -175,11 +175,19 @@ static int page_group(int p)
 static int group_n(int g);                           /* the pages a button has now (the track decides) */
 #if BOARD_SMK37
 #define BN_SEL "SCALE"                               /* (a control named inside a literal: "press " BN_SEL) */
+#define BN_K1 "K5"
+#define BN_SELECT "K2"
+#define BN_ALGO "K3"
+#define BN_PRESET "K4"
 #include "smk_text.h"                                /* BTN_LABEL in the SMK-37's printed names, smk_txt */
 #else
 static const char *const BTN_LABEL[NB] = {"FX", "SEL", "ENV", "LFO", "EDIT", "GLO", "HOME", "SAVE", "ARP", "SEQ",
                                           "PLAY", "REC", "OCT-", "OCT+"};
 #define BN_SEL "SEL"
+#define BN_K1 "KNOB 1"
+#define BN_SELECT "SELECT"
+#define BN_ALGO "ALGORITHM"
+#define BN_PRESET "PRESET"
 #endif
 
 /* the tracks: 1-8, then the aux tracks (the tag's short names, the pages' long ones) */
@@ -1201,6 +1209,17 @@ static void draw_header(void)
         num_s((uint32_t)cnt, t);
         cv_text(x + 8, 4, &FONT_B, t, K_REC);
         cv_round(222, 8, 9, 9, 4, K_REC);
+#if BOARD_SMK37
+    } else if (msg && smk_vol_show) {             /* K1, the volume: a bar while it turns (smk_panel.c) */
+        int32_t x, w;
+        alert_box(AL_INFO);
+        x = cv_text(AL_X, 4, &FONT_B, "Volume", K_TEXT) + 8;
+        w = 196 - x;
+        cv_round(x, 9, w, 10, 5, K_DIM);
+        cv_round(x, 9, 10 + (w - 10) * (int32_t)smk_vol / 4096, 10, 5, K_TEXT);
+        s_cat(num_s(smk_vol * 100u / 4096u, t), "%");
+        cv_text(202, 6, &FONT_S, t, K_TEXT);
+#endif
     } else if (msg) {
         int no = ui.msg_no;
 #if defined(PLAT_HOST) && !defined(PLAT_WEB)
@@ -3545,7 +3564,7 @@ static void list_mod(void)
     int pg, p;
     list_head("lanes");
     if (mod_none()) {
-        list_add("NO MOD PATTERN", "KNOB 1 picks one", LK_NOTE, 0);
+        list_add("NO MOD PATTERN", BN_K1 " picks one", LK_NOTE, 0);
         return;
     }
     if (!n)
@@ -4526,7 +4545,7 @@ static void draw_steps_as(void)
         if (!begin_main(h))
             return;
         text_c(120, 40, &FONT_B, TRACK_NAME[trk], K_TEXT);
-        text_c(120, 62, &FONT_S, "has no steps: turn ALGORITHM", K_DIM);
+        text_c(120, 62, &FONT_S, "has no steps: turn " BN_ALGO, K_DIM);
         main_blit();
         return;
     }
@@ -6377,7 +6396,7 @@ static void draw_key_filter(void)
     cv_rect(x0, y0 + hh, w, 1, K_LINE);
     if (ft == DF_OFF) {
         cv_rect(x0, y0 + 22, w, 2, K_DIM);
-        s_cat(s_cat(t, DL_SOUND_NAME[key]), ": no filter. Press PRESET for one");
+        s_cat(s_cat(t, DL_SOUND_NAME[key]), ": no filter. Press " BN_PRESET " for one");
         text_fit(x0, y0 + hh + 3, LY(&FONT_XS, F_CAP), t, w, K_DIM);
         main_blit();
         return;
@@ -6562,7 +6581,7 @@ static void draw_filter(void)
     cv_rect(x0, y0 + hh, w, 1, K_LINE);
     if (is_drum(trk) && !dyn) {                      /* the kit's bus filter, switched off */
         cv_rect(x0, y0 + 22, w, 2, K_DIM);
-        cv_text(x0, y0 + hh + 3, &FONT_XS, "all keys: no bus filter. Press PRESET for one", K_DIM);
+        cv_text(x0, y0 + hh + 3, &FONT_XS, "all keys: no bus filter. Press " BN_PRESET " for one", K_DIM);
         main_blit();
         return;
     }
@@ -6929,7 +6948,7 @@ static void draw_players(void)
     if (is_drum(trk)) {
         cv_text(12, 4, &FONT_B, "no player", K_DIM);
         cv_text(12, 24, F_CAP, "a kit's keys are its sounds: no arp, no strum", K_DIM);
-        cv_text(12, LY(48, 40), LY(&FONT_S, F_CAP), "WEAVE is on the last page (SELECT)", K_DIM);
+        cv_text(12, LY(48, 40), LY(&FONT_S, F_CAP), "WEAVE is on the last page (" BN_SELECT ")", K_DIM);
         main_blit();
         return;
     }
