@@ -25,6 +25,8 @@ delivery:
   usb_name: "LOOM-8"        # usb_manufacturer "LOOM-8"; usb_product "LOOM-8 SMK-37" (Pro), "LOOM-8 SMK-37 Elite", "LOOM-8 MKE-P37"
   data_family: "LOOM8"      # own family; .loom8 backups stay the same format, so projects move between FM-1 and SMK
   copyright: "landofbunnies (LOOM-837)"
+  submodules: "base/ (fm1-base) and base/bsp/ (felucca-bsp) stay at upstream's commits; the SMK changes to them are
+               kept as patch files in smk37/patches/, applied by smk37/apply_patches.sh before an SMK build"
   fm1_build: byte_identical # the FM-1 build stays exactly upstream's: the port AND the features sit behind BOARD_SMK37
   git: "branch smk37, local commits per stage; never push, tag, merge or open a PR without the owner's OK"
 
