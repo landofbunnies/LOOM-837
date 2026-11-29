@@ -7,8 +7,8 @@ Donner Starrykey 37 Play takes the Pro package). The FM-1 build is unchanged: th
 The hardware facts come from [fm1-to-smk37](https://github.com/genkigenki/fm1-to-smk37) by genkigenki, and the
 board layer follows genkigenki's SMK-37 layer for Felucca.
 
-**Status: not yet tested on a unit.** Everything below is built and checked on the host; the first installs will
-tell what needs fixing.
+**Status:** running on an SMK-37 Elite. The Pro and MKE-P37 packages are built from the same code but have not
+been tried on a unit yet.
 
 ## Controls
 
@@ -31,7 +31,7 @@ Every hint, help card and message on the SMK-37 names the control printed on its
 | < / > | SELECT's step through the pages and lists (never the tempo) |
 | KNOB BANK | the page's next page, and back (lit while there). On ARP's pages with the random player, and on SEQ's Steps and Bar: the holds (below) |
 | FADER BANK | the faders' bank: A T1-T4 levels, B T5-T8 levels, C sends to FX I, D sends to FX II (lit when not A) |
-| K1 | MASTER |
+| K1 | MASTER (the header shows a volume bar while it turns) |
 | K2 / K3 / K4 | SELECT / ALGORITHM / PRESETS |
 | K5-K8 | KNOB 1-4 |
 | 16 pads | the 16 white keys' jobs: steps, scenes, save slots, throws, tiles; pad 1-8 the top row. Lit in the track's colour |
@@ -41,6 +41,9 @@ Every hint, help card and message on the SMK-37 names the control printed on its
 | FADER 1-4 | the bank's four values; a fader acts once it moves |
 | pitch wheel | bends the track on the screen by its bend range (Play page) |
 | mod wheel | the track's LFO amount up to the top, while it is up |
+
+The wheels do nothing until they are really moved: the pitch wheel learns its centre wherever it rests, so a
+resting wheel never bends a track. KNOB BANK, FADER BANK, < and > have no help card (the FM-1 has no such buttons).
 
 Hold OCTAVE- and OCTAVE+ at power-on for the hardware calibration (each button and knob taught by its name).
 
@@ -67,6 +70,17 @@ Hold OCTAVE- and OCTAVE+ at power-on for the hardware calibration (each button a
   loops' codes. The project keeps each track's seeds, dice and holds; an FM-1 plays it from its own.
 - RANDOMIZE PRESETS and a new project say their band's seed; PATCH's list BAND FROM SEED makes that band again from
   one typed.
+
+## A computer: presets, USB audio and MIDI
+
+- **Presets.** charlesvestal's LOOM-8 page, <https://charlesvestal.github.io/fm1-loom/>, saves and loads presets
+  with the SMK-37 connected by USB (Chrome or Edge).
+- **USB audio.** As on the FM-1, the SMK-37 is a ten-channel audio input at 44.1 kHz: the master on 1 and 2, tracks
+  1 to 8 on 3 to 10, each on its own. Setup's USB AUDIO sets the level (the manual's "USB" section).
+- **MIDI.** Over USB and Bluetooth, as on the FM-1: each track on its own channel (T1 on 1 ... T8 on 8), clock,
+  CC in and out, scenes out. The settings are on Setup: press GLOBE, go to Setup with < / > (or K2), and press
+  SCALE for its list (CLOCK, NOTES, CC IN, CC OUT, SCENES OUT, USB AUDIO, Bluetooth MIDI). A track's own MIDI OUT is
+  in PARA's SCALE list. There is no MIDI in on the TRS jack.
 
 What the SMK-37 cannot do: MIDI in on the TRS jack (its pin is a key-matrix row), the headphone switch and the SD
 card. The user sample bank is 104 KB (the FM-1's 200 KB): the SMK-37's flash keeps its own calibration and stock
