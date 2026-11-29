@@ -190,13 +190,20 @@ void app_splash(void)
     lcd_fill(0, 0, 240, 240, t->bg);
     cv_begin(240, 96, t->bg);
     {
-        int32_t w = text_w(&FONT_L, "LOOM-8");
-        cv_text((240 - w) / 2, 0, &FONT_L, "LOOM-8", t->text);
+#if BOARD_SMK37
+#define SPLASH_NAME "LOOM-837"
+#define SPLASH_TAG "LOOM-8 for SMK-37s"
+#else
+#define SPLASH_NAME "LOOM-8"
+#define SPLASH_TAG "a pocket groovebox"
+#endif
+        int32_t w = text_w(&FONT_L, SPLASH_NAME);
+        cv_text((240 - w) / 2, 0, &FONT_L, SPLASH_NAME, t->text);
         for (int i = 0; i < 8; i++)                  /* the warp: eight threads, each over and under the weft */
             for (int j = 0; j < 12; j++)
                 cv_rect(56 + i * 16, 44 + j * 3, 8, (i + j) & 1 ? 3 : 2, (i + j) & 1 ? t->ink[i] : t->panel2);
-        w = text_w(&FONT_S, "a pocket groovebox");
-        cv_text((240 - w) / 2, 76, &FONT_S, "a pocket groovebox", t->dim);
+        w = text_w(&FONT_S, SPLASH_TAG);
+        cv_text((240 - w) / 2, 76, &FONT_S, SPLASH_TAG, t->dim);
     }
     cv_blit(0, 76);
 }
