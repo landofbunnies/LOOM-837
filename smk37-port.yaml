@@ -24,7 +24,7 @@ delivery:
   package: "loom-smk37.fwsc, loom-smk37-elite.fwsc, loom-smk37-mke.fwsc"
   usb_name: "LOOM-8"        # usb_manufacturer "LOOM-8"; usb_product "LOOM-8 SMK-37" (Pro), "LOOM-8 SMK-37 Elite", "LOOM-8 MKE-P37"
   data_family: "LOOM8"      # own family; .loom8 backups stay the same format, so projects move between FM-1 and SMK
-  copyright: ""             # OPEN: the name for the new SMK files' headers
+  copyright: "landofbunnies (LOOM-837)"
   fm1_build: byte_identical # the FM-1 build stays exactly upstream's: the port AND the features sit behind BOARD_SMK37
   git: "branch smk37, local commits per stage; never push, tag, merge or open a PR without the owner's OK"
 
@@ -138,7 +138,8 @@ features:                   # SMK build only (behind BOARD_SMK37)
     storage: "two bits per pattern in the project; a project from the FM-1 reads them as on"
   record_player:
     what: "hold SEQ REC (or SEQ REC + SEQ PLAY) while a player runs: the notes the player plays are overdubbed onto
-           the steps as they pass, as if played on the keys; the player stays on"
+           the steps as they pass, as if played on the keys; the player stays on. Recorded steps are marked
+           so the player passes them through unchanged (no second arpeggiation)"
     players: [random, arp, strum]
   seeds:
     where: [random player, new project / RANDOMIZE PRESETS]
@@ -162,9 +163,5 @@ flash:                      # LOOM-8's FM-1 map crosses the SMK's protected rang
                 0xEA000-0xF3FFF (40 KB) proves empty on the owner's flash backup and may be used"
 
 open_questions:
-  - "copyright name for the new files' headers"
-  - "record_player: on playback the player still runs, and the arp and strum play a track's steps too, so recorded
-     notes would be arpeggiated again. Options: steps recorded from a player are marked to pass the player
-     unchanged (recommended), or the owner turns the player off after recording"
   - "flash: after the backup, check whether 0xEA000-0xF3FFF is all 0xFF on the owner's unit; then choose sample
      room vs. keeping that range untouched"
