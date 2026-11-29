@@ -2963,9 +2963,14 @@ static void enc_line(char *t)
     if (p == P_MOD)
         e = s_cat(e, *t ? "|ALGO lane, track" : "ALGO lane, track");
     {
+#if BOARD_SMK37                       /* (the SMK-37: K4 on Steps and Bar turns the sounds, K5 picks the pattern: ui.c) */
+#define STEPS_PRESET(trk) (is_aux(trk) ? "pattern" : "sound")
+#else
+#define STEPS_PRESET(trk) "pattern"
+#endif
         const char *a = p == P_ARRANGE ? "scene" : p == P_SONG ? "slot"
                         : steps_page(p) && is_drum(trk) ? "sound"
-                        : steps_page(p) && is_seqt(trk) ? "pattern"
+                        : steps_page(p) && is_seqt(trk) ? STEPS_PRESET(trk)
                         : (p == P_ENGINE || p == P_PLAY || p == P_ENV) && is_drum(trk) ? "key"
                         : p == P_ENGINE && is_fx(trk) ? "effect"
                         : p == P_MIX ? "track" : 0;   /* (Engine, Filter, the FX pages: the footer says it) */
