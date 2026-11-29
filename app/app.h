@@ -40,12 +40,28 @@
  * Felucca's settings pair under its old id is read as none once, and made again) */
 enum { OBJ_PANEL, OBJ_PRESETS, OBJ_PROJ0, OBJ_UP0 = OBJ_PROJ0 + NPROJ * PROJ_NOBJ, OBJ_UP1, OBJ_BLE, OBJ_NOBJ };
 #define OBJ_PROJ(slot, k) (OBJ_PROJ0 + (slot) * PROJ_NOBJ + (k))
+#if BOARD_SMK37
+/* The M-Vave SMK-37 (fm1-base plat.h; felucca-bsp fm1_flash_policy.h): the store keeps to the stock VM,
+ * 0x97000..0xBAFFF (the staging at 0xBB000, then BTIF and the unit's calibration 0xC0000..0xC1FFF, never written):
+ *   0x97000..0xAAFFF  the pool (20 sectors, as on the FM-1; no older pairs to move: APP_STORE_POOL_OLD = N)
+ *   0xAB000           OBJ_PANEL, 0xAD000 OBJ_PRESETS, 0xAF000 OBJ_BLE (a pair each)
+ *   0xB1000..0xBAFFF  the sample bank's first window (40 KB)
+ * and in USRFLASH (PLAT_XDATA1, 0xC2000..0xE9FFF): the resource region 0xC2000..0xD7FFF (22 sectors), the sample
+ * bank's second window 0xD8000..0xE9FFF (72 KB). 112 KB of samples, against the FM-1's 200 */
+#define APP_STORE_MAP {0xAB000u, 0xAD000u, \
+    0x97000u, 0x97000u, 0x97000u, 0x97000u, 0x97000u, 0x97000u, 0x97000u, \
+    0x97000u, 0x97000u, 0x97000u, 0x97000u, 0x97000u, 0x97000u, 0x97000u, \
+    0x97000u, 0x97000u, 0x97000u, 0x97000u, 0x97000u, 0x97000u, 0x97000u, \
+    0x97000u, 0x97000u,                 /* the projects, OBJ_UP0, OBJ_UP1: pooled (no pair; not read) */ \
+    0xAF000u}                          /* OBJ_BLE */
+#else
 #define APP_STORE_MAP {0xDC000u, 0xDE000u, \
     0x97000u, 0x99000u, 0x9B000u, 0x9D000u, 0x9F000u, 0xA1000u, 0xA3000u, \
     0xA5000u, 0xA7000u, 0xA9000u, 0xAB000u, 0xAD000u, 0xAF000u, 0xB1000u, \
     0xB3000u, 0xB5000u, 0xB7000u, 0xB9000u, 0xBB000u, 0xBD000u, 0xBF000u, \
     0x97000u, 0x97000u,                 /* OBJ_UP0, OBJ_UP1: pooled (storage.c: no pair; not read) */ \
     0xFC000u}                          /* OBJ_BLE: the radio's address and pairing, in Felucca's settings pair */
+#endif
 /* the projects' objects pooled (fm1-base storage.c, 2026-10-31): 20 sectors from 0x97000 for the three slots' 21
  * objects, which until 0.12 had a pair each (42 sectors, to 0xC0FFF: the map above, kept for that), so a project of a
  * few KB takes two sectors and the slots share the room; three of 15 KB packed always fit (MEMORY FULL past the room:
@@ -54,14 +70,23 @@ enum { OBJ_PANEL, OBJ_PRESETS, OBJ_PROJ0, OBJ_UP0 = OBJ_PROJ0 + NPROJ * PROJ_NOB
 #define APP_STORE_POOL
 #define APP_STORE_POOL_BASE 0x97000u
 #define APP_STORE_POOL_N 20u
+#if BOARD_SMK37
+#define APP_STORE_POOL_OLD 20u
+#else
 #define APP_STORE_POOL_OLD 42u
+#endif
 #define APP_STORE_POOL_OBJ0 OBJ_PROJ0
 #define APP_STORE_POOL_OBJN (NPROJ * PROJ_NOBJ + 2)   /* (and OBJ_UP0, OBJ_UP1) */
 /* up to 0.12 a save wrote every stream object past the packed stream as its format word alone (project.c st_flush:
  * PROJ_STREAM, 4 bytes): nothing to keep, so not moved into the pool (a stream object holds data after the word) */
 /* the resource region (fm1-base device/res.c; fm1.toml resources): the 909 cymbals' samples (tools/gen_909res.py), in
  * the sectors the pool freed */
+#define APP_RES_BASE_SMK37 0xC2000u     /* the SMK-37: USRFLASH's first 22 sectors (tools/build.py reads this) */
+#if BOARD_SMK37
+#define APP_RES_BASE APP_RES_BASE_SMK37
+#else
 #define APP_RES_BASE 0xAB000u
+#endif
 #define APP_RES_SECTORS 22u
 #define APP_STORE_POOL_EMPTY(obj, p, n) \
     ((n) == 4u && ((obj) - OBJ_PROJ0) % PROJ_NOBJ >= 2u && (p)[0] == 2u && !(p)[1] && !(p)[2] && !(p)[3])

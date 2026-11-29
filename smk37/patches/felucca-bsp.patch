@@ -1,0 +1,252 @@
+diff --git a/boards/smk37/README.md b/boards/smk37/README.md
+new file mode 100644
+index 0000000..f1c41ce
+--- /dev/null
++++ b/boards/smk37/README.md
+@@ -0,0 +1,6 @@
++# M-Vave SMK-37 (Pro, Elite, MKE-P37)
++
++Board code for the SMK-37, selected by `BOARD=smk37` (fm1-base `tools/build.py`): this folder comes before
++`boards/fm1` on the include path, so a header here of the same name replaces the FM-1's. Hardware facts:
++[fm1-to-smk37 docs/01-hardware.md](https://github.com/genkigenki/fm1-to-smk37/blob/main/docs/01-hardware.md).
++The flash map is in `chip/fm1_flash_policy.h` (`BOARD_SMK37`).
+diff --git a/chip/fm1_flash_policy.h b/chip/fm1_flash_policy.h
+index f061e66..e63293e 100644
+--- a/chip/fm1_flash_policy.h
++++ b/chip/fm1_flash_policy.h
+@@ -43,6 +43,62 @@
+     (uint32_t)(off) >= (uint32_t)(lo) && (uint32_t)(off) <= (uint32_t)(hi) && \
+     (uint32_t)(n) <= (uint32_t)(hi) - (uint32_t)(off))
+ 
++#if BOARD_SMK37
++/* ---- The M-Vave SMK-37 (Pro, Elite, MKE-P37; github.com/genkigenki/fm1-to-smk37 docs/01-hardware.md) ----
++ *   0x00000-0x03FFF  head (SPL, isd_config)                       NEVER
++ *   0x04000-FL_APP_END  app area                                  the update loader only
++ *   FL_APP_END-0xBAFFF  the store (the stock VM)                  FL_DATA
++ *   0xBB000-0xBFFFF  the update's staging and record (0xBFF00)    FL_OTA
++ *   0xC0000-0xC0FFF  BTIF (the stock Bluetooth pairing)           NEVER
++ *   0xC1000-0xC1FFF  USRTRIM: the unit's key, pad and wheel calibration ("trimdat")   NEVER
++ *   0xC2000-0xE9FFF  USRFLASH: an app's raw data (PLAT_XDATA1)    FL_XDATA1
++ *   0xEA000-0xEAFFF  USRFLASH's tail: the stock end marker "usrdata" at 0xEAFF8, erased (only) before the
++ *                    first write into USRFLASH, so a return to stock rebuilds its mapping  FL_STOCKTAG
++ *   0xEB000-0xF3FFF  not in the stock region table: unused
++ *   0xF4000-0xFDFFF  USR: the stock resources, kept for a return to stock    NEVER
++ *   0xFE000-0xFEFFF  unused
++ *   0xFF000-0xFFFFF  key_mac                                      NEVER
++ * Every write region is checked against the protected ranges at compile time, and FL_WRITE_OK refuses them again
++ * on its own (FL_PROTECTED), also under a caller's FL_RANGE_OK (the update loader's). */
++#define FL_HEAD_HI     0x00004000u
++#define FL_CAL_LO      0x000C0000u                  /* BTIF + USRTRIM */
++#define FL_CAL_HI      0x000C2000u
++#define FL_USRRES_LO   0x000F4000u                  /* USR */
++#define FL_USRRES_HI   0x000FE000u
++#define FL_KEYMAC_LO   0x000FF000u
++#define FL_DATA_LO (FL_APP_END > 0x00097000u ? FL_APP_END : 0x00097000u)
++#define FL_DATA_HI 0x000BB000u
++#define FL_OTA_LO  0x000BB000u
++#define FL_OTA_HI  0x000C0000u
++#define FL_XDATA0_LO (FL_APP_END < 0x00097000u ? FL_APP_END : 0x00097000u)
++#define FL_XDATA0_HI 0x00097000u
++/* USRFLASH is the FM-1's AUTO window's counterpart (the store may write it: an app's resource region, device/res.c)
++ * and the whole of plat.h's PLAT_XDATA1 (FL_AUTO + FL_XDATA1, as on the FM-1); FL_XDATA1 itself stays empty */
++#define FL_AUTO_LO 0x000C2000u
++#define FL_AUTO_HI 0x000EA000u
++#define FL_XDATA1_LO FL_AUTO_HI
++#define FL_XDATA1_HI FL_AUTO_HI
++#define FL_GLOB_LO FL_OTA_LO
++#define FL_GLOB_HI FL_OTA_LO
++#define FL_STOCKTAG_LO  0x000EA000u
++#define FL_STOCKTAG_HI  0x000EB000u
++#define FL_STOCKTAG_OFF 0x000EAFF8u                 /* "usrdata\0" */
++#define FL_WIN_SAFE(lo, hi) ((lo) % 0x1000u == 0u && (hi) % 0x1000u == 0u && (lo) <= (hi) && \
++    (lo) >= FL_HEAD_HI && (hi) <= FL_KEYMAC_LO && ((hi) <= FL_CAL_LO || (lo) >= FL_CAL_HI) && \
++    ((hi) <= FL_USRRES_LO || (lo) >= FL_USRRES_HI))
++_Static_assert(FL_APP_END <= 0x97000u, "SMK-37: the app area must end at or below 0x97000");
++_Static_assert(FL_WIN_SAFE(FL_DATA_LO, FL_DATA_HI), "SMK-37: FL_DATA overlaps a protected range");
++_Static_assert(FL_WIN_SAFE(FL_OTA_LO, FL_OTA_HI) && FL_OTA_HI == FL_CAL_LO, "SMK-37: FL_OTA");
++_Static_assert(FL_WIN_SAFE(FL_AUTO_LO, FL_AUTO_HI), "SMK-37: USRFLASH (FL_AUTO) overlaps a protected range");
++_Static_assert(FL_WIN_SAFE(FL_STOCKTAG_LO, FL_STOCKTAG_HI) && FL_STOCKTAG_LO == FL_AUTO_HI &&
++               FL_STOCKTAG_OFF + 8u == FL_STOCKTAG_HI, "SMK-37: the stock marker sector");
++_Static_assert(FL_DATA_HI <= FL_OTA_LO, "SMK-37: windows overlap");
++#define FL_HITS(off, n, lo, hi) ((uint32_t)(off) < (uint32_t)(hi) && \
++    ((uint32_t)(off) >= (uint32_t)(lo) || (uint32_t)(n) > (uint32_t)(lo) - (uint32_t)(off)))
++#define FL_PROTECTED(off, n) (FL_HITS(off, n, 0u, FL_HEAD_HI) || FL_HITS(off, n, FL_CAL_LO, FL_CAL_HI) || \
++    FL_HITS(off, n, FL_USRRES_LO, FL_USRRES_HI) || (uint32_t)(off) >= FL_KEYMAC_LO || \
++    (uint32_t)(n) > FL_KEYMAC_LO - (uint32_t)(off))
++#else
+ /* Compatibility names; new applications supply their own regions above. */
+ #define FL_DATA_LO (FL_APP_END > 0x00097000u ? FL_APP_END : 0x00097000u)
+ #define FL_DATA_HI 0x000E0000u
+@@ -56,11 +112,17 @@
+ #define FL_XDATA0_HI 0x00097000u
+ #define FL_XDATA1_LO 0x000E7000u
+ #define FL_XDATA1_HI 0x000FC000u
++#endif /* BOARD_SMK37 */
+ #define FL_STORE_OK(off, n) (FL_IN(off, n, FL_DATA_LO, FL_DATA_HI) || \
+     FL_IN(off, n, FL_GLOB_LO, FL_GLOB_HI) || FL_IN(off, n, FL_AUTO_LO, FL_AUTO_HI))
+ #define FL_XDATA_OK(off, n) (FL_IN(off, n, FL_XDATA0_LO, FL_XDATA0_HI) || \
+     FL_IN(off, n, FL_XDATA1_LO, FL_XDATA1_HI))
+ #ifndef FL_RANGE_OK
++#if !defined(FM1_FLASH_WRITE_REGIONS) && BOARD_SMK37
++#define FM1_FLASH_WRITE_REGIONS(X) \
++    X(FL_DATA_LO, FL_DATA_HI) X(FL_XDATA0_LO, FL_XDATA0_HI) \
++    X(FL_AUTO_LO, FL_AUTO_HI) X(FL_OTA_LO, FL_OTA_HI) X(FL_STOCKTAG_LO, FL_STOCKTAG_HI)
++#endif
+ #ifndef FM1_FLASH_WRITE_REGIONS
+ #define FM1_FLASH_WRITE_REGIONS(X) \
+     X(FL_DATA_LO, FL_DATA_HI) X(FL_GLOB_LO, FL_GLOB_HI) \
+@@ -78,7 +140,11 @@ static inline __attribute__((always_inline)) int fm1_flash_region_ok(uint32_t of
+ #endif
+ 
+ #define FL_READ_OK(off, n) FL_IN(off, n, 0u, FM1_FLASH_SIZE)
++#if BOARD_SMK37
++#define FL_WRITE_OK(off, n) (FL_READ_OK(off, n) && FL_RANGE_OK(off, n) && !FL_PROTECTED(off, n))
++#else
+ #define FL_WRITE_OK(off, n) (FL_READ_OK(off, n) && FL_RANGE_OK(off, n))
++#endif
+ #define FL_PLAIN_OK(off, n) FL_IN(off, n, FM1_FLASH_PLAIN_LO, FM1_FLASH_PLAIN_HI)
+ #define FL_RAM_OK(p, n) ((uintptr_t)(p) >= 0x01C00000u && \
+     (uintptr_t)(p) <= 0x01C80000u && (uint32_t)(n) <= 0x01C80000u - (uintptr_t)(p))
+diff --git a/chip/ota.c b/chip/ota.c
+index 121b677..5cf599a 100644
+--- a/chip/ota.c
++++ b/chip/ota.c
+@@ -33,6 +33,16 @@
+ /* where the package's update loader is staged, and the name the update record gives it (its USB identity while it
+  * runs): the FM-1's by default; a board with another flash map or another stock identity sets its own before this
+  * file (the record's name field holds 32 bytes) */
++#if BOARD_SMK37
++/* the SMK-37: the last five sectors of the stock VM, below BTIF / USRTRIM (fm1_flash_policy.h FL_OTA); the record at
++ * 0xBFF00, its name the stock app's ("ota-SMK-37 Pro_016": Pro 18 B, Elite 20 B) */
++#ifndef OTA_AREA
++#define OTA_AREA 0x000BB000u
++#endif
++#ifndef OTA_REC_NAME
++#define OTA_REC_NAME "ota-" SMK_MODEL "_016"
++#endif
++#endif
+ #ifndef OTA_AREA
+ #define OTA_AREA 0x000E0000u                     /* staged loader, 5 x 4 KiB */
+ #endif
+diff --git a/loader/ldr_core.c b/loader/ldr_core.c
+index 34cc599..9598686 100644
+--- a/loader/ldr_core.c
++++ b/loader/ldr_core.c
+@@ -56,10 +56,35 @@
+ #endif
+ #define LDR_APP_HI FL_APP_END
+ #define LDR_REC_LO FL_APP_END                   /* update records live above the app ... */
++#if BOARD_SMK37
++/* the SMK-37 (fm1_flash_policy.h): records in the stock VM below BTIF only, so a drop never erases BTIF / USRTRIM
++ * (0xC0000..0xC1FFF, the unit's calibration) or above. The stock app stages its own record anywhere in its VM (where,
++ * only at run time), so every record there is dropped: no skipped store range (a store object's bytes at a sector's
++ * 4K - 256 would need the record's magic and CRC). The resource region goes in USRFLASH; no extra regions */
++#define LDR_REC_HI 0xC0000u
++#define LDR_SKIP_LO 0u
++#define LDR_SKIP_HI 0u
++#define LDR_RES_LO FL_AUTO_LO                   /* USRFLASH */
++#define LDR_RES_HI FL_AUTO_HI
++#define LDR_X1_LO LDR_REC_HI
++#else
+ #define LDR_REC_HI 0xFC000u                     /* ... and below Felucca's globals (Felucca's records: 0xE4F00, */
++#endif
+ #define LDR_DATA_LO (FL_APP_END > 0x97000u ? FL_APP_END : 0x97000u)   /* (the stock firmware's: 0xE8F00), never in
+                                                  * Felucca's store (fm1_flash.h FL_DATA_LO), whose */
++#if BOARD_SMK37
++#define LDR_DATA_HI FL_DATA_HI                  /* (the store's end, below the staging) */
++#else
+ #define LDR_DATA_HI 0xE0000u                    /* bytes (user samples) the host writes */
++#endif
++#ifndef LDR_SKIP_LO
++#define LDR_SKIP_LO LDR_DATA_LO                 /* the record drop leaves the store alone */
++#define LDR_SKIP_HI LDR_DATA_HI
++#endif
++#ifndef LDR_RES_LO
++#define LDR_RES_LO LDR_DATA_LO                  /* where res.bin may go */
++#define LDR_RES_HI LDR_DATA_HI
++#endif
+ #define LDR_NSEC ((LDR_APP_HI - LDR_APP_LO) >> 12)
+ #define LDR_FL_MAX 0x100000u                    /* flash.bin: at most the 1 MiB part */
+ #define LDR_RES_TYPE 101u                       /* the package's res.bin (fm1-base tools/fm1pkg_make.py RES_TYPE, as
+@@ -70,9 +95,11 @@
+ #define LDR_XRES_TYPE 102u                      /* an extra region (fm1-base tools/fm1pkg_make.py XRES_TYPE): its
+                                                  * flash address at LDR_RES_AT, as res.bin's */
+ #define LDR_XRES_MAX 4u                         /* the package's first 4 are written, the rest ignored */
++#ifndef LDR_X1_LO
+ #define LDR_X1_LO 0xE5000u                      /* the windows an extra region may take: [LDR_APP_HI, LDR_DATA_LO) and,
+                                                  * after the staging (ota.c OTA_AREA, 5 sectors), [LDR_X1_LO,
+                                                  * LDR_REC_HI); never the data area, whose region is res.bin's */
++#endif
+ 
+ static int ldr_fread(uint32_t off, void *p, uint32_t n);
+ static int ldr_erase(uint32_t off);
+@@ -364,8 +391,8 @@ static void ldr_res(uint32_t off, uint32_t size, uint32_t base, uint32_t chunk,
+                     uint32_t done, uint32_t total)
+ {
+     uint32_t s, k, len, crc, have;
+-    if (!off || !size || (size & 0xFFFu) || (base & 0xFFFu) || base < LDR_DATA_LO || base >= LDR_DATA_HI ||
+-        size > LDR_DATA_HI - base || ldr_pkg(off, sec, 512u, 512u) || !ldr_record(sec, LDR_RES_MAGIC) ||
++    if (!off || !size || (size & 0xFFFu) || (base & 0xFFFu) || base < LDR_RES_LO || base >= LDR_RES_HI ||
++        size > LDR_RES_HI - base || ldr_pkg(off, sec, 512u, 512u) || !ldr_record(sec, LDR_RES_MAGIC) ||
+         (len = ota_rd32(sec + 4)) > size - 32u)
+         return;
+     crc = ota_rd32(sec + 8);
+@@ -376,6 +403,12 @@ static void ldr_res(uint32_t off, uint32_t size, uint32_t base, uint32_t chunk,
+     for (s = base; s < base + size; s += 0x1000u)
+         if (ldr_fread(s, cur, 32) || ldr_record(cur, LDR_ST_MAGIC))
+             return;                                      /* saves there */
++#if BOARD_SMK37
++    /* USRFLASH is the stock firmware's while its end marker "usrdata" stands at 0xEAFF8: it would trust the area after
++     * a return to stock. The marker's sector goes before the first write, so the stock firmware rebuilds its mapping */
++    if (ldr_fread(FL_STOCKTAG_OFF, cur, 8) || (ota_memeq(cur, "usrdata", 8) && ldr_erase(FL_STOCKTAG_LO)))
++        return;
++#endif
+     ldr_res_window(base, base + size);
+     if (ldr_erase(base))                                 /* the commit record goes first */
+         goto out;
+@@ -493,7 +526,7 @@ static int ldr_finish(uint8_t *b)
+     ldr_record_clear();
+     for (s = LDR_REC_HI; s > LDR_REC_LO; s -= 0x1000u) {   /* flash records: 4K boundary - 256 */
+         uint8_t r[80];
+-        if (s - 0x1000u >= LDR_DATA_LO && s - 0x1000u < LDR_DATA_HI)
++        if (s - 0x1000u >= LDR_SKIP_LO && s - 0x1000u < LDR_SKIP_HI)
+             continue;                                    /* Felucca's store: user data that may look like one */
+         if (ldr_fread(s - 0x100u, r, 80))
+             break;
+diff --git a/loader/ldr_range.h b/loader/ldr_range.h
+index 047c9e9..daf3c3e 100644
+--- a/loader/ldr_range.h
++++ b/loader/ldr_range.h
+@@ -7,7 +7,16 @@
+  * (chip/fm1_flash_policy.h), used where it expands. */
+ #ifndef LDR_RANGE_H
+ #define LDR_RANGE_H
++#if BOARD_SMK37
++/* the SMK-37: the app area and the whole stock VM below BTIF, where the stock app's update record may be (ldr_core.c
++ * drops it); the stock end marker's sector before the resources go into USRFLASH; never BTIF / USRTRIM, USR or
++ * key_mac (fm1_flash_policy.h: FL_WRITE_OK refuses them on its own too) */
++#define LDR_RANGE_OK(off, n, win_lo, win_hi) \
++    (FL_IN(off, n, 0x4000u, FL_CAL_LO) || FL_IN(off, n, FL_STOCKTAG_LO, FL_STOCKTAG_HI) || \
++     ((win_hi) && FL_IN(off, n, win_lo, win_hi)))
++#else
+ #define LDR_RANGE_OK(off, n, win_lo, win_hi) \
+     (FL_IN(off, n, 0x4000u, FL_DATA_LO) || FL_IN(off, n, 0xE0000u, 0xFC000u) || \
+      ((win_hi) && FL_IN(off, n, win_lo, win_hi)))
+ #endif
++#endif
+diff --git a/loader/loader.c b/loader/loader.c
+index d03e7d1..d126164 100644
+--- a/loader/loader.c
++++ b/loader/loader.c
+@@ -13,7 +13,11 @@
+ #define FELUCCA_OTA 1
+ #define FELUCCA_OTA_DRYRUN 0
+ #define FELUCCA_USB_PID 0x0002
++#if BOARD_SMK37
++#define FELUCCA_ID "ota-" SMK_MODEL "_900"     /* the SMK-37: its model's name ("ota-SMK-37 Elite_900") */
++#else
+ #define FELUCCA_ID "ota-FM-1_900"
++#endif
+ #define LDR_FAST_CHUNK 4096u           /* the fast install (ldr_core.c): one sector per read */
+ #define OTA_FRAME_MAX 4200u            /* a decoded 4 KiB response (4111 B) */
+ #define RING_PUBLISH() __asm__ volatile("" ::: "memory")

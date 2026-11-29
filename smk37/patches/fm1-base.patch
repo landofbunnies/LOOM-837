@@ -1,0 +1,427 @@
+diff --git a/device/backup.c b/device/backup.c
+index fba604d..629f72e 100644
+--- a/device/backup.c
++++ b/device/backup.c
+@@ -86,7 +86,7 @@ static const uint16_t bu_objs[] = APP_BACKUP_OBJS;
+ #define BU_CHUNK 128u                                 /* a backup frame's data */
+ #define BU_STALL_MS 2000u                             /* no frame out for this long: the backup given up */
+ #define BU_MAXIMG (BU_HEAD + BU_NOBJ * (BU_REC + ST_PAYLOAD_MAX) + 4u)
+-#define RS_REC 0x000E1000u                            /* the journal record: the update's staging area's 2nd sector */
++#define RS_REC (PLAT_STAGE_LO + 0x1000u)                        /* the journal record: the update's staging area's 2nd sector */
+ #define RS_REC_MAGIC 0x31534C50u                      /* "PLS1" */
+ enum { RS_E_SIZE = 1, RS_E_FETCH, RS_E_HEAD, RS_E_OBJ, RS_E_CRC, RS_E_TOTAL, RS_E_ERASE, RS_E_PROG, RS_E_VERIFY,
+        RS_E_PLAYING, RS_E_NO, RS_E_COMMIT };
+diff --git a/device/crashlog.c b/device/crashlog.c
+index 2190444..568f336 100644
+--- a/device/crashlog.c
++++ b/device/crashlog.c
+@@ -21,7 +21,7 @@
+  *   cl_read(off, dst, n)   cl_erase(off) (4 KiB)   cl_prog(off, src, n) (bits 1 to 0, within a 256-byte page)
+  *   cl_send(frame, n)      one F0 .. F7 frame to the computer */
+ #define CL_MAGIC 0x31484C43u                        /* "CLH1" */
+-#define CL_LO 0x000E2000u                           /* the ring's first sector (the staging area's 3rd) */
++#define CL_LO (PLAT_STAGE_LO + 0x2000u)                         /* the ring's first sector (the staging area's 3rd) */
+ #define CL_SECTORS 2u
+ #define CL_REC 128u                                 /* bytes a record: two to a 256-byte page, never across one */
+ #define CL_SLOTS (0xF00u / CL_REC)                  /* 30 a sector: 0xF00..0xFFF erased (the loader's record scan) */
+@@ -50,9 +50,9 @@ static int32_t cl_stk_left(uint32_t flags, uint32_t k)   /* bytes (a multiple of
+ #if !defined PLAT_DATA_HI || !defined PLAT_XDATA1_LO
+ #error "crashlog.c: plat.h first"
+ #endif
+-_Static_assert(CL_LO >= PLAT_DATA_HI && CL_LO + CL_SECTORS * 0x1000u <= PLAT_XDATA1_LO - 0x1000u,
++_Static_assert(CL_LO >= PLAT_DATA_HI && CL_LO + CL_SECTORS * 0x1000u <= PLAT_STAGE_LO + 0x4000u,
+                "the crash history: inside the update's staging (0xE0000..0xE4FFF), off its record's sector 0xE4000");
+-_Static_assert(CL_LO >= 0xE2000u, "the crash history: off backup.c's journal (0xE1000) and the staged loader's head");
++_Static_assert(CL_LO >= PLAT_STAGE_LO + 0x2000u, "the crash history: off backup.c's journal (0xE1000) and the staged loader's head");
+ 
+ typedef struct {
+     uint32_t magic;                                 /* CL_MAGIC, programmed last: the commit */
+diff --git a/device/dbgstats.c b/device/dbgstats.c
+index d809ee4..421ede1 100644
+--- a/device/dbgstats.c
++++ b/device/dbgstats.c
+@@ -68,7 +68,7 @@
+  *   DS_LAYOUT              the app block's fields, "name width ..." (APP_STATS_LAYOUT), or 0: printed raw
+  *   DS_NOINIT              the queue's section attribute (.noinit on the device) */
+ #define DS_MAGIC 0x32535344u                        /* "DSS2" (DSS1's layout, without the stacks, reads as absent) */
+-#define DS_LO 0x000E4000u                           /* the staging area's 5th and last sector */
++#define DS_LO (PLAT_STAGE_LO + 0x4000u)                         /* the staging area's 5th and last sector */
+ #define DS_REC 64u                                  /* bytes a record: four to a 256-byte page, never across one */
+ #define DS_SLOTS (0xF00u / DS_REC)                  /* 60: 0xF00..0xFFF erased (the update's record, its scan) */
+ #define DS_Q 4u                                     /* the .noinit queue: the newest records, in the flash or not yet */
+@@ -86,10 +86,10 @@
+ #if !defined PLAT_DATA_HI || !defined PLAT_XDATA1_LO
+ #error "dbgstats.c: plat.h first"
+ #endif
+-_Static_assert(DS_LO >= PLAT_DATA_HI && DS_LO + 0x1000u == PLAT_XDATA1_LO,
++_Static_assert(DS_LO >= PLAT_DATA_HI && DS_LO + 0x1000u == PLAT_STAGE_LO + 0x5000u,
+                "the debug stats: the update's staging's last sector (0xE4000), below the third data window");
+-_Static_assert(DS_LO + DS_SLOTS * DS_REC <= 0xE4F00u, "the debug stats: below the update's record (0xE4F00)");
+-_Static_assert(DS_LO >= 0xE4000u, "the debug stats: off the crash history (0xE2000..0xE3FFF) and backup.c's journal");
++_Static_assert(DS_LO + DS_SLOTS * DS_REC <= PLAT_STAGE_LO + 0x4F00u, "the debug stats: below the update's record (0xE4F00)");
++_Static_assert(DS_LO >= PLAT_STAGE_LO + 0x4000u, "the debug stats: off the crash history (0xE2000..0xE3FFF) and backup.c's journal");
+ _Static_assert(DS_KEEP < DS_Q && DS_KEEP < DS_SLOTS, "the debug stats: the write-back fits the queue and the sector");
+ 
+ typedef struct {
+diff --git a/device/fm1_flash_ok.h b/device/fm1_flash_ok.h
+index dbde57b..7bab5c5 100644
+--- a/device/fm1_flash_ok.h
++++ b/device/fm1_flash_ok.h
+@@ -18,7 +18,11 @@
+ 
+ /* the Puya P25Q80 (the stock part) and the UC25HQ80 (the newer units' part): both 1 MiB */
+ #ifndef FM1B_FLASH_JEDEC_OK
++#if !BOARD_SMK37  /* (the FM-1's first: tools/firmware_json.py reads the first definition) */
+ #define FM1B_FLASH_JEDEC_OK(id) ((id) == 0x856014u || (id) == 0xB36014u)
++#else             /* the SMK-37's part: 0xEB6014, 1 MiB (fm1-to-smk37 docs/01-hardware.md; read over UBOOT) */
++#define FM1B_FLASH_JEDEC_OK(id) ((id) == 0xEB6014u || (id) == 0x856014u || (id) == 0xB36014u)
++#endif
+ #endif
+ 
+ #endif
+diff --git a/device/res.c b/device/res.c
+index 1a11098..38e7772 100644
+--- a/device/res.c
++++ b/device/res.c
+@@ -27,8 +27,13 @@ typedef struct { uint32_t magic, len, crc, rsv[4], hcrc; } res_hdr_t;
+ _Static_assert(sizeof(res_hdr_t) == RES_HEAD, "the resource commit record");
+ _Static_assert(FM1B_RES_LEN && RES_HEAD + FM1B_RES_LEN <= APP_RES_SECTORS * ST_SECTOR, "the resources fit the region");
+ _Static_assert(FM1B_RES_BASE == APP_RES_BASE, "the package's region (build.py reads app.h) is the one the app reads");
++#if BOARD_SMK37   /* the SMK-37: in USRFLASH, PLAT_XDATA1 (felucca-bsp's FL_AUTO there: the store writes it) */
++_Static_assert(APP_RES_BASE >= PLAT_XDATA1_LO && APP_RES_BASE + APP_RES_SECTORS * ST_SECTOR <= PLAT_XDATA1_HI &&
++               !(APP_RES_BASE & 0xFFFu), "the region: whole sectors of USRFLASH");
++#else
+ _Static_assert(APP_RES_BASE >= PLAT_DATA_LO && APP_RES_BASE + APP_RES_SECTORS * ST_SECTOR <= PLAT_DATA_HI &&
+                !(APP_RES_BASE & 0xFFFu), "the region: whole sectors of the data area");
++#endif
+ #ifdef APP_STORE_POOL
+ _Static_assert(APP_RES_BASE >= APP_STORE_POOL_BASE + APP_STORE_POOL_N * ST_SECTOR ||
+                APP_RES_BASE + APP_RES_SECTORS * ST_SECTOR <= APP_STORE_POOL_BASE, "the region is not the store's pool");
+diff --git a/include/plat.h b/include/plat.h
+index 0dc0b1f..9e53d46 100644
+--- a/include/plat.h
++++ b/include/plat.h
+@@ -596,6 +596,23 @@ void plat_log(const char *line);
+ #ifndef FM1B_APP_END
+ #define FM1B_APP_END 0x93000u
+ #endif
++#if BOARD_SMK37
++/* the M-Vave SMK-37 (felucca-bsp chip/fm1_flash_policy.h): the store in the stock VM up to the staging at 0xBB000;
++ * XDATA1 is USRFLASH 0xC2000..0xE9FFF (past BTIF and the unit's calibration, 0xC0000..0xC1FFF, never written);
++ * no XDATA2 (0xFC000.. is the stock USR, never written) */
++#define PLAT_DATA_LO (FM1B_APP_END > 0x97000u ? FM1B_APP_END : 0x97000u)
++#define PLAT_DATA_HI 0xBB000u
++#define PLAT_XDATA0_LO (FM1B_APP_END < 0x97000u ? FM1B_APP_END : 0x97000u)
++#define PLAT_XDATA0_HI 0x97000u
++#define PLAT_XDATA1_LO 0xC2000u
++#define PLAT_XDATA1_HI 0xEA000u
++#define PLAT_XDATA2_LO 0xBB000u
++#define PLAT_XDATA2_HI 0xBB000u
++#define PLAT_STAGE_LO 0xBB000u                  /* the update's staging (felucca-bsp ota.c OTA_AREA), 5 sectors */
++#if FM1B_XDATA2
++#error "the SMK-37 has no XDATA2 (fm1.toml xdata2)"
++#endif
++#else
+ #define PLAT_DATA_LO (FM1B_APP_END > 0x97000u ? FM1B_APP_END : 0x97000u)
+ #define PLAT_DATA_HI 0xE0000u
+ #define PLAT_XDATA0_LO (FM1B_APP_END < 0x97000u ? FM1B_APP_END : 0x97000u)
+@@ -604,6 +621,8 @@ void plat_log(const char *line);
+ #define PLAT_XDATA1_HI 0xFC000u
+ #define PLAT_XDATA2_LO 0xFC000u
+ #define PLAT_XDATA2_HI 0xFF000u
++#define PLAT_STAGE_LO 0xE0000u                  /* the update's staging (felucca-bsp ota.c OTA_AREA), 5 sectors */
++#endif
+ #if FM1B_XDATA2
+ #define PLAT_DATA_OK(off, n) (plat_in((off), (n), PLAT_DATA_LO, PLAT_DATA_HI) || \
+                               plat_in((off), (n), PLAT_XDATA0_LO, PLAT_XDATA0_HI) || \
+diff --git a/tools/build.py b/tools/build.py
+index c05da15..8394881 100755
+--- a/tools/build.py
++++ b/tools/build.py
+@@ -420,6 +420,24 @@ SDK_SHA256 = {
+     "cfg/eq_cfg_hw.bin": "41167491bffed4651750719c973d2758adeb9021a5670d02d6a53c85ed80ea7d",
+ }
+ 
++BOARD = "fm1"                       # fm1 (default) or smk37: BOARD env or --board (the FM-1 build gets no new flag)
++MODEL = "pro"                       # smk37: pro, elite or mke (MODEL env or --model): the name the keyboard reports
++SMK_MODELS = {"pro": "SMK-37 Pro", "elite": "SMK-37 Elite", "mke": "MKE-P37"}
++
++
++def board_dirs():
++    """felucca-bsp's board folders, the board's own first: boards/smk37 holds the SMK-37's versions of boards/fm1's
++    headers under the same names, so an SMK build finds them before the FM-1's"""
++    return [BSP / "boards" / "smk37", BSP / "boards" / "fm1"] if BOARD == "smk37" else [BSP / "boards" / "fm1"]
++
++
++def board_defs():
++    """the board's compiler flags (none on the FM-1, so its build stays byte-identical)"""
++    if BOARD != "smk37":
++        return []
++    return ["-DBOARD_SMK37=1", f'-DSMK_MODEL="{SMK_MODELS[MODEL]}"']
++
++
+ PRODUCT = None                      # package identity (fm1.toml id_prefix; see main)
+ VERSION = None                      # APP_VERSION for release builds (default: "DEV", device/unity.c)
+ RELEASE = None                      # --release X.Y as given: the release's file names (NAME-X.Y.fwsc, NAME-X.Y.rfm1)
+@@ -748,12 +766,19 @@ def res_payload():
+ def res_base():
+     """app.h's APP_RES_BASE: where the update loader writes the region from the package (device/res.c checks that
+     it is the address the app reads)"""
+-    m = re.search(r"^\s*#\s*define\s+APP_RES_BASE\s+(0[xX][0-9A-Fa-f]+|\d+)[uU]?\b", (APP / "app.h").read_text(),
++    key = "APP_RES_BASE_SMK37" if BOARD == "smk37" else "APP_RES_BASE"   # (the SMK-37's place, in USRFLASH)
++    m = re.search(rf"^\s*#\s*define\s+{key}\s+(0[xX][0-9A-Fa-f]+|\d+)[uU]?\b", (APP / "app.h").read_text(),
+                   re.M)
+     if not m:
+-        raise SystemExit("build: fm1.toml resources needs app.h's APP_RES_BASE as a number (#define APP_RES_BASE "
++        raise SystemExit(f"build: fm1.toml resources needs app.h's {key} as a number (#define {key} "
+                          "0xAB000u)")
+     base, end = int(m[1], 0), app_end() or APP_END
++    if BOARD == "smk37":
++        lo, hi = fm1pkg_make.SMK_RES_WINDOW
++        if base % 0x1000 or not lo <= base < hi:
++            raise SystemExit(f"build: app.h's APP_RES_BASE_SMK37 {base:#x}: the SMK-37's resources go in "
++                             f"[{lo:#x}, {hi:#x}) (USRFLASH)")
++        return base
+     lo = max(end, 0x97000)            # the data area's start (plat.h PLAT_DATA_LO, felucca-bsp's LDR_DATA_LO)
+     if base < lo:     # (the update loader refuses it at run time: felucca-bsp ldr_res, base < LDR_DATA_LO; and so
+                       # does fm1pkg_make.py ufw below 0x97000)
+@@ -815,7 +840,8 @@ def store_errors(store_map, area):
+     def inside(lo, hi, regions):
+         return any(a <= lo and hi <= b for a, b in regions)
+     errors = []
+-    store = [(data_lo, data_hi), STORE_GLOB, STORE_AUTO]
++    # (the SMK-37: the data area only, plat.h's [PLAT_DATA_LO, PLAT_DATA_HI); 0xFC000.. is its protected USR)
++    store = [(data_lo, data_hi)] if BOARD == "smk37" else [(data_lo, data_hi), STORE_GLOB, STORE_AUTO]
+     for i, at in enumerate(store_map or []):
+         if pooled and obj0 <= i < obj0 + objn:
+             continue
+@@ -892,7 +918,7 @@ def ldr_wrap(image):
+ def build_loader():
+     LDR.mkdir(parents=True, exist_ok=True)
+     src = BSP / "loader"
+-    flags = [*CFLAGS, *inc(BSP / "chip", BSP / "boards" / "fm1")]
++    flags = [*CFLAGS, *board_defs(), *inc(BSP / "chip", *board_dirs())]
+     flags.append("-DLDR_SLOT_SWITCH=1")   # every loader compares the installed app's slot with this one's: after an
+                                           # app with a bigger slot, its code above this one's end is erased
+     if app_end():                 # the app's slot: the loader writes it
+@@ -1237,7 +1263,7 @@ def wifi_own_flags(host=False):
+ 
+ 
+ def build_app():
+-    flags = [*CFLAGS, *FPU, *inc(BSP / "chip", BSP / "boards" / "fm1", SRC / "device", SRC / "include", SRC / "lib", APP, GEN,
++    flags = [*CFLAGS, *FPU, *board_defs(), *inc(BSP / "chip", *board_dirs(), SRC / "device", SRC / "include", SRC / "lib", APP, GEN,
+                                  *(APP / d for d in CONF.get("include", []) + CONF.get("device_include", [])))]
+     if BLE and OWN:                               # the own stack: its units in the unity build (device/bt_own.c)
+         flags += ["-DFM1B_BLE=1", "-DFM1B_BLE_OWN=1", *inc(SRC / "bt" / "ble", SRC / "bt" / "br")]
+@@ -1720,7 +1746,7 @@ def mmio_check():
+         s = re.sub(r"/\*.*?\*/", lambda m: "\n" * m.group(0).count("\n"), s, flags=re.S)
+         return re.sub(r"//[^\n]*", "", s)
+     defs = {}
+-    for h in sorted([*(BSP / "chip").glob("*.h"), *(BSP / "boards" / "fm1").glob("*.h")]):
++    for h in sorted([*(BSP / "chip").glob("*.h"), *(h for d in board_dirs() for h in d.glob("*.h"))]):
+         for m in re.finditer(r"^#define\s+(\w+)(?:\([^)]*\))?\s+(.*)$", strip(h.read_text()), re.M):
+             defs[m.group(1)] = m.group(2)
+     regs = {n for n, b in defs.items() if re.search(r"\bvolatile\b", b)}
+@@ -1733,7 +1759,7 @@ def mmio_check():
+     skip = CONF.get("mmio_skip", [])
+     files = [*(SRC / "device").glob("*.[ch]"), *(SRC / "include").glob("*.h"), *(SRC / "lib").glob("*.[ch]"),
+              *((SRC / "wifi").glob("*.[ch]") if WIFI_OWN else []), *((SRC / "link").glob("*.[ch]") if LINK else []),
+-             *[f for f in APP.rglob("*.[ch]") if "build" not in f.relative_to(APP).parts
++             *[f for f in APP.rglob("*.[ch]") if not any(p == "build" or p.startswith("build-") for p in f.relative_to(APP).parts)
+                and not any(str(f.relative_to(APP)).startswith(v) for v in CONF.get("vendored", []))]]
+     for f in sorted(files):
+         for no, ln in enumerate(strip(f.read_text()).splitlines(), 1):
+@@ -1800,11 +1826,14 @@ def web_objects(base_flags, out):
+ def build_id():
+     """this build's sources (the app's, fm1-base's, felucca-bsp's chip/) and version, hashed: the second core's bar
+     (fm1_cpu1_bar_build) is lifted for a new build, and each crash record in the flash history names the build that
+-    kept it (device/crashlog.c; printed by every build: tools/fm1_remote.py crashes shows it)"""
++    kept it (device/crashlog.c; printed by every build: tools/fm1_remote.py crashes shows it). FM1B_BUILD_ID (hex) in
++    the environment fixes it, so two trees' builds can be compared byte for byte (the SMK-37 port's FM-1 check)"""
++    if os.environ.get("FM1B_BUILD_ID"):
++        return int(os.environ["FM1B_BUILD_ID"], 16) & 0xFFFFFFFF
+     h = hashlib.sha1((VERSION or "").encode())
+     for d in (APP, SRC / "device", SRC / "include", BSP / "chip"):
+         for f in sorted(d.rglob("*")):
+-            if f.suffix in (".c", ".h", ".S", ".toml", ".ld") and "build" not in f.relative_to(d).parts:
++            if f.suffix in (".c", ".h", ".S", ".toml", ".ld") and not any(p == "build" or p.startswith("build-") for p in f.relative_to(d).parts):
+                 h.update(str(f.relative_to(d)).encode())
+                 h.update(f.read_bytes())
+     return int.from_bytes(h.digest()[:4], "little")
+@@ -2246,8 +2275,13 @@ def build_rfm1():
+ 
+ def main():
+     global PRODUCT, VERSION, RELEASE, APP, OUT, GEN, LDR, ROOT, CONF, NAME, BLE, OWN, WIFI, WIFI_OWN, LINK, WIFI_AP, CPU2, STEM, OPEN
++    global BOARD, MODEL
+     ap = argparse.ArgumentParser()
+     ap.add_argument("app", type=Path, help="the app's directory (with fm1.toml)")
++    ap.add_argument("--board", choices=("fm1", "smk37"), default=None,
++                    help="target board: fm1 (default) or smk37, the M-Vave SMK-37 (default: $BOARD, else fm1)")
++    ap.add_argument("--model", choices=sorted(SMK_MODELS), default=None,
++                    help="smk37: the model name, pro (default), elite or mke (default: $MODEL, else pro)")
+     ap.add_argument("--release", metavar="X.Y[.Z]", help="release build: identity id_prefix + XXYYZZ, version string X.Y[.Z]")
+     ap.add_argument("--no-ble", action="store_true", help="without Bluetooth (fm1.toml ble = true): NAME-usb.fwsc")
+     ap.add_argument("--sdk", type=Path, help="JieLi AC79 SDK checkout (default: $AC79_SDK)")
+@@ -2255,6 +2289,13 @@ def main():
+     ap.add_argument("--web", action="store_true", help="build the browser emulator instead of the firmware")
+     ap.add_argument("--rfm1", action="store_true", help="build an .rfm1 (host apps) instead of the firmware")
+     a = ap.parse_args()
++    BOARD = (a.board or os.environ.get("BOARD") or "fm1").lower().replace("-", "")
++    if BOARD not in ("fm1", "smk37"):
++        raise SystemExit(f"BOARD={BOARD}: fm1 or smk37")
++    MODEL = (a.model or (os.environ.get("MODEL") if BOARD == "smk37" else None) or "pro").lower()
++    if MODEL not in SMK_MODELS or (MODEL != "pro" and BOARD != "smk37"):
++        raise SystemExit(f"MODEL={MODEL}: pro, elite or mke, with BOARD=smk37")
++    fm1pkg_make.set_board(BOARD)
+     APP = a.app.resolve()
+     CONF = read_conf(APP / "fm1.toml")
+     if CONF.get("conf_gen"):                      # the app's script (cwd APP_DIR) prints fm1.toml lines over the file's own
+@@ -2302,11 +2343,16 @@ def main():
+         raise SystemExit("fm1.toml: ble and wifi together are not supported yet (one radio a build; --no-ble for WiFi)")
+     STEM = NAME + ("-usb" if CONF.get("ble") and not BLE else "")
+     OUT = APP / "build"
++    if BOARD == "smk37":                          # its own folder: the FM-1's build is never overwritten
++        STEM += "-smk37" + ("" if MODEL == "pro" else "-" + MODEL)
++        OUT = APP / ("build-smk37" + ("" if MODEL == "pro" else "-" + MODEL))
+     GEN, LDR = OUT / "gen", OUT / "loader"
+     ROOT = Path(os.path.commonpath([SRC, APP]))
+     prefix = CONF.get("id_prefix", "FM-1_0")
+     if not re.fullmatch(r"FM-1_\d+", prefix):
+         raise SystemExit(f"fm1.toml id_prefix {prefix!r}: FM-1_ and digits only (the update tools parse it)")
++    if BOARD == "smk37":                          # the keyboard's model name, the firmware's digits: "SMK-37 Pro_10"
++        prefix = SMK_MODELS[MODEL] + prefix[len("FM-1"):]
+     PRODUCT = prefix + "00"
+     name = STEM + ".fwsc"
+     if a.release:
+@@ -2316,6 +2362,10 @@ def main():
+         if not m:
+             raise SystemExit(f"--release {a.release}: use X.Y[.Z][-suffix], up to two digits each")
+         PRODUCT = prefix + "%02d%02d%02d" % (int(m[1]), int(m[2]), int(m[3] or 0))
++        if BOARD == "smk37":                      # the identity has 20 characters: "SMK-37 Elite_10XXYY" (no patch)
++            if m[3] and int(m[3]):
++                raise SystemExit(f"--release {a.release}: an SMK-37 identity has room for X.Y only")
++            PRODUCT = prefix + "%02d%02d" % (int(m[1]), int(m[2]))
+         VERSION = a.release.upper()
+         RELEASE = a.release
+         name = f"{STEM}-{a.release}.fwsc"
+@@ -2327,7 +2377,7 @@ def main():
+     have = firmware_json.parts(CONF, BLE, OWN, WIFI or WIFI_OWN, CPU2, touch, words)   # WiFi: either stack
+     fw_json = firmware_json.dumps(firmware_json.make(CONF, NAME, firmware_json.display_name(CONF, APP), have,
+                                                      app_dir=APP))
+-    for f in firmware_json.targets(APP, no_ble=bool(CONF.get("ble")) and not BLE):
++    for f in ([OUT / "firmware.json"] if BOARD == "smk37" else firmware_json.targets(APP, no_ble=bool(CONF.get("ble")) and not BLE)):   # (the SMK-37: its own folder only)
+         firmware_json.write(f, fw_json)        # (docs/FIRMWARE-JSON.md; a file already so is left alone)
+     if a.host or a.web or a.rfm1:
+         generate()
+@@ -2389,7 +2439,7 @@ def main():
+     print(f"loader   {LDR / 'ota.bin'}  {len(ota)} B")
+     print(f"package  {OUT / name}  {len(pkg)} B, identity {PRODUCT}")
+     print(f"build    {build_id():08X}  (FM1B_BUILD: the build a crash record names, fm1_remote.py crashes)")
+-    print(f"about    {firmware_json.targets(APP, no_ble=bool(CONF.get('ble')) and not BLE)[0]}  (for firmware hubs)")
++    print(f"about    {OUT / 'firmware.json' if BOARD == 'smk37' else firmware_json.targets(APP, no_ble=bool(CONF.get('ble')) and not BLE)[0]}  (for firmware hubs)")
+     return 0
+ 
+ 
+diff --git a/tools/fm1pkg_make.py b/tools/fm1pkg_make.py
+index 7e3cec3..1bb8299 100755
+--- a/tools/fm1pkg_make.py
++++ b/tools/fm1pkg_make.py
+@@ -48,7 +48,40 @@ RES_AT = 0x14                                        # its entry: the region's f
+ XRES_TYPE = 102                                      # an extra region (felucca-bsp loader/ldr_core.c LDR_XRES_TYPE)
+ XRES_MAX = 4                                         # the loader writes the first four (LDR_XRES_MAX)
+ XRES_WINDOWS = ((0x93000, 0x97000), (0xE5000, 0xFC000))   # PLAT_XDATA0, PLAT_XDATA1 (the staging between)
++RES_WINDOW = (0x97000, 0xE0000)                      # where res.bin may lie: the data area
+ SDK = None
++BOARD = "fm1"
++# The M-Vave SMK-37 (Pro, Elite, MKE-P37: one board; github.com/genkigenki/fm1-to-smk37 docs/01-hardware.md): the
++# same AC791N, SPL and loader, its own region table (absolute offsets, the stock v016 package's flags). Never written:
++# 0x0..0x3FFF, BTIF 0xC0000, USRTRIM 0xC1000 (the unit's calibration), USR 0xF4000..0xFDFFF, key_mac 0xFF000.
++SMK_RES_WINDOW = (0xC2000, 0xEA000)                  # USRFLASH, below its stock end marker sector 0xEA000
++SMK_XRES_WINDOWS = ()                                # none (felucca-bsp loader/ldr_core.c LDR_X1_LO)
++
++
++def set_board(board):
++    """the flash layout of a board: "fm1" (default) or "smk37" """
++    global BOARD, XRES_WINDOWS, RES_WINDOW
++    if board not in ("fm1", "smk37"):
++        raise SystemExit(f"fm1pkg_make: unknown board {board!r} (fm1, smk37)")
++    BOARD = board
++    if board == "smk37":
++        XRES_WINDOWS, RES_WINDOW = SMK_XRES_WINDOWS, SMK_RES_WINDOW
++
++
++def regions(app_hi):
++    """the region descriptors after app.bin / cfg_tool.bin: (offset, size, flags, resvd, index, name); offsets
++    absolute. The bytes after the names are SDK packer fields (VM size, "CODE", "AUTO")"""
++    vm, prct, btif = (bytes.fromhex("564d00ffffffffffffffffff00800000"), bytes.fromhex("5052435400ffffffffffffff434f4445"),
++                      bytes.fromhex("4254494600ffffffffffffff4155544f"))
++    if BOARD == "smk37":                             # the VM from the app area's end to BTIF, the rest as stock v016
++        return [(app_hi, 0xC0000 - app_hi, 0x12, 0x81, 0, vm), (0, app_hi, 0x92, 0x82, 0, prct),
++                (0xC0000, 0x1000, 0x92, 0x82, 0, btif),
++                (0xC1000, 0x1000, 0x92, 0x81, 0, bytes.fromhex("5553525452494d00ffffffffffffffff")),   # USRTRIM
++                (0xC2000, 0x29000, 0x92, 0x81, 0, bytes.fromhex("555352464c41534800ffffffffffffff")),  # USRFLASH
++                (0xF4000, 0xA000, 0x92, 0x81, 1, "USR")]
++    # the VM region from the app area's end to the SDK's BTIF (352,256 B after the normal 0x93000), the code up to it
++    return [(app_hi, 0xE9000 - app_hi, 0x12, 0x80, 0, vm), (0, app_hi, 0x92, 0x82, 0, prct),
++            (0xE9000, 0x1000, 0x92, 0x80, 0, btif), (0xEA000, 0x12000, 0x92, 0x81, 1, "USR")]
+ 
+ 
+ def _crc_table():
+@@ -168,12 +201,7 @@ def flash_image(app, key, app_hi=FLASH_SIZE):
+     area[0x120 + slot:blk] = cfg_tool
+     ents = [entry(crc16(app), 0x120, slot, 0x82, 0xFF, 0, "app.bin"),
+             entry(crc16(cfg_tool), 0x120 + slot, len(cfg_tool), 0x82, 0xFF, 0, "cfg_tool.bin"),
+-            # region descriptors; the bytes after the names are SDK packer fields (VM size, "CODE", "AUTO"): the VM
+-            # region from the app area's end to the SDK's BTIF (352,256 B after the normal 0x93000), the code up to it
+-            entry(0xFFFF, app_hi, 0xE9000 - app_hi, 0x12, 0x80, 0, bytes.fromhex("564d00ffffffffffffffffff00800000")),
+-            entry(0xFFFF, 0, app_hi, 0x92, 0x82, 0, bytes.fromhex("5052435400ffffffffffffff434f4445")),
+-            entry(0xFFFF, 0xE9000, 0x1000, 0x92, 0x80, 0, bytes.fromhex("4254494600ffffffffffffff4155544f")),
+-            entry(0xFFFF, 0xEA000, 0x12000, 0x92, 0x81, 1, "USR")]
++            *(entry(0xFFFF, o, sz, fl, rs, ix, nm) for o, sz, fl, rs, ix, nm in regions(app_hi))]
+     area[32:32 + len(b"".join(ents))] = b"".join(ents)
+     area[0:32] = entry(crc16(area[32:blk]), 0x02000120, blk, 0x83, 0xFF, 0, "app_area_head")
+     # nested cfg directory right after the block: SDK default EQ table
+@@ -192,8 +220,8 @@ def extra_region(d, base):
+     """an extra region's bytes padded to whole sectors, checked against its windows"""
+     d = d + b"\xFF" * (-len(d) % 0x1000)
+     if not d or base & 0xFFF or not any(lo <= base and base + len(d) <= hi for lo, hi in XRES_WINDOWS):
+-        raise SystemExit(f"extra region: {len(d):#x} B at {base:#x}: whole sectors of [0x93000, 0x97000) or "
+-                         "[0xE5000, 0xFC000) only")
++        raise SystemExit(f"extra region: {len(d):#x} B at {base:#x}: whole sectors of " +
++                         " or ".join(f"[{lo:#x}, {hi:#x})" for lo, hi in XRES_WINDOWS) + " only")
+     return d
+ 
+ 
+@@ -201,11 +229,12 @@ def ufw(flash, ota, product, res=None, res_base=0, extras=()):
+     """extras: (bytes, flash address) for each extra region, in the order the loader writes them"""
+     files = [(0, "flash.bin", flash, 0), (100, "ota.bin", ota, 0)]
+     if res:                                          # the loader reads it a sector at a time
+-        if res_base & 0xFFF or not 0x97000 <= res_base < 0xE0000:
+-            raise SystemExit(f"res.bin at {res_base:#x}: whole sectors of the data area [0x97000, 0xE0000) only")
++        lo, hi = RES_WINDOW
++        if res_base & 0xFFF or not lo <= res_base < hi:
++            raise SystemExit(f"res.bin at {res_base:#x}: whole sectors of the data area [{lo:#x}, {hi:#x}) only")
+         res = res + b"\xFF" * (-len(res) % 0x1000)
+-        if res_base + len(res) > 0xE0000:
+-            raise SystemExit(f"res.bin: {len(res):#x} B at {res_base:#x} go past the data area (0xE0000)")
++        if res_base + len(res) > hi:
++            raise SystemExit(f"res.bin: {len(res):#x} B at {res_base:#x} go past the data area ({hi:#x})")
+         files.append((RES_TYPE, "res.bin", res, res_base))
+     if len(extras) > XRES_MAX:
+         raise SystemExit(f"extra regions: {len(extras)}, the loader writes {XRES_MAX}")
+@@ -262,6 +291,7 @@ def main():
+     ap.add_argument("ota", type=Path)
+     ap.add_argument("out", type=Path)
+     ap.add_argument("--product", default="FM-1_900")
++    ap.add_argument("--board", choices=("fm1", "smk37"), default="fm1", help="the flash layout (smk37: the SMK-37's)")
+     ap.add_argument("--key", type=lambda s: int(s, 0), default=KEY)
+     ap.add_argument("--sdk", type=Path, help="JieLi AC79 SDK checkout (default: $AC79_SDK)")
+     ap.add_argument("--app-end", type=lambda s: int(s, 0), default=FLASH_SIZE,
+@@ -273,6 +303,7 @@ def main():
+     a = ap.parse_args()
+     global SDK
+     SDK = a.sdk
++    set_board(a.board)
+     if a.res and not a.res_base:
+         ap.error("--res needs --res-base (app.h APP_RES_BASE)")
+     extras = []
