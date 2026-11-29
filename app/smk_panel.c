@@ -248,6 +248,80 @@ static void smk_frame(void)
     }
 }
 
+/* ---- typing a seed (Players' SCALE list SEED; PATCH's BAND FROM SEED): K5..K8 its four digits, SCALE sets it, PATCH
+ * leaves; mode 1 the random player's phrase (the track on the screen), 2 the band (T2-T8 new sounds, undo keeps the old) */
+static uint8_t smk_seed_d[4], smk_seed_trk;
+static void smk_seed_show(void)
+{
+    char a[24];
+    s_cat(a, smk_seed_mode == 2 ? "BAND SEED " : "SEED ");
+    for (int i = 0; i < 4; i++) {
+        char *e = a;
+        while (*e)
+            e++;
+        e[0] = (char)('0' + smk_seed_d[i]), e[1] = i < 3 ? ' ' : 0, e[2] = 0;
+    }
+    say(a, "KNOBS digits, SEL sets, HOME back");
+    ui.msg_until = plat_ms() + 60000u;
+}
+static void smk_seed_open(int mode)
+{
+    int t = sel_trk();
+    uint32_t c = 0;
+    if (mode == 1) {
+        if (t >= NTRK || is_drum(t) || pl_type(t) != PL_RAND)
+            return;
+        smk_seed_trk = (uint8_t)t;
+        c = seq.t[t].st_code_pit;
+    } else
+        c = smk_band_code < 10000u ? smk_band_code : 0u;
+    for (int i = 3; i >= 0; i--, c /= 10u)
+        smk_seed_d[i] = (uint8_t)(c % 10u);
+    smk_seed_mode = (uint8_t)mode;
+    for (int e = 0; e < NE; e++)
+        (void)plat_enc(e);                       /* (turns before it: not digits) */
+    smk_seed_show();
+}
+static void smk_seed_input(uint32_t pressed)
+{
+    int changed = 0;
+    uint32_t code;
+    char m[24];
+    for (int e = 0; e < NE; e++) {
+        int32_t d = plat_enc(e);
+        if (!d || e < EN_K1)
+            continue;
+        smk_seed_d[e - EN_K1] = (uint8_t)((smk_seed_d[e - EN_K1] + (d % 10) + 10) % 10);
+        changed = 1;
+    }
+    code = smk_seed_d[0] * 1000u + smk_seed_d[1] * 100u + smk_seed_d[2] * 10u + smk_seed_d[3];
+    if (pressed & 1u << B_HOME) {
+        smk_seed_mode = 0;
+        say("SEED", "left as it was");
+        return;
+    }
+    if (pressed & 1u << B_SEL) {
+        if (smk_seed_mode == 1) {
+            engine_seed(smk_seed_trk, (int)code);
+            smk_code4(s_cat(m, "phrase "), code);
+            say(TRACK_NAME[smk_seed_trk], m);
+        } else {
+            undo_sounds(1, NTRK - 1);
+            smk_band_code = (uint16_t)code;
+            project_random_sounds(smk_band_seed(code));
+            for (int t = 1; t < NTRK; t++)
+                engine_set_all(t);
+            mark_dirty();
+            smk_code4(s_cat(m, "band seed "), code);
+            say("RANDOMIZED", m);
+        }
+        smk_seed_mode = 0;
+        return;
+    }
+    if (changed)
+        smk_seed_show();
+}
+
 /* ---- the lights: the pads in the track's colour (the white keys' lights), KNOB BANK and FADER BANK */
 static uint32_t smk_rgb(uint16_t c, int num, int den)    /* RGB565 -> 0xRRGGBB, scaled */
 {

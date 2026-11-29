@@ -247,6 +247,7 @@ enum { C_PARAM, C_ALL, C_KEY, C_KEYS_OFF, C_PUNCH, C_BRAIN_KEY, C_MASTER, C_PANI
        C_METRO, C_TEMPO, C_GROOVE, C_SCENE, C_POOL,
 #if BOARD_SMK37
        C_BEND,                                 /* the SMK-37's pitch wheel: a track's bend (engine_wheel_bend) */
+       C_SEED,                                 /* the SMK-37 build: a random player's seed code (engine_seed) */
 #endif
        C_NOP };     /* at most sixteen: the type is four bits */
 #define CQ 512u
@@ -298,6 +299,10 @@ void engine_wheel_bend(int trk, int cents)       /* -2047..2047 cents onto the t
 {
     cents = cents < -2047 ? -2047 : cents > 2047 ? 2047 : cents;
     cq_put(C_BEND, (uint32_t)trk, 0, (uint32_t)(cents + 2048) & 0xFFFu);
+}
+void engine_seed(int trk, int code)               /* 0..9999: the track's random player from that phrase */
+{
+    cq_put(C_SEED, (uint32_t)trk, (uint32_t)code >> 12, (uint32_t)code & 0xFFFu);
 }
 #endif
 void engine_punch(int fx, int on, int target_trk)
@@ -1036,6 +1041,7 @@ static void drain(void)
         case C_KEYS_OFF: seq_key_all_off(&seq, (int)a); break;
 #if BOARD_SMK37
         case C_BEND: if (a < NTRK) bend_c[a] = (int16_t)((int)v - 2048); break;
+        case C_SEED: seq_seed_set(&seq, (int)a, (int)(b << 12 | v)); break;
 #endif
         case C_PUNCH: seq_punch_key(&seq, (int)a, (int)b, v == 0xFFu ? -1 : (int)v); break;
         case C_BRAIN_KEY: seq_brain_key(&seq, (int)a, (int)b); break;
@@ -1777,6 +1783,10 @@ void engine_render(int32_t *out_lr, uint32_t n, uint32_t gain_q12)
                                                           * stereo: no taps, channels 3..10 silent) */
 #endif
     PROF_T(pa);
+#if BOARD_SMK37
+    for (p = 0; p < NTRK; p++)                           /* each track's inserts as its playing pattern has them */
+        synth_ins_off[p] = (uint8_t)PAT_INS_OFF(&seq.P->pat[p][seq.ppat[p] < NPATT ? seq.ppat[p] : 0]);
+#endif
     if (seq.playing && !was_playing)                     /* the transport started: the shared LFO from its start */
         synth_glfo_restart(SY);
     was_playing = seq.playing;

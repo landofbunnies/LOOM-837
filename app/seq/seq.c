@@ -756,6 +756,18 @@ static void emit_note(seq_t *s, int t, int note, int vel, int glide_ms, uint32_t
     add_off(s, t, tag, OFF_NOTE, note, len_q8, o);
 }
 
+#if BOARD_SMK37
+static void rec_key_on(seq_t *s, int t, int note, int vel);
+static void rec_key_off(seq_t *s, int t, int note);
+static tpat_t *tpat(const seq_t *s, int t);
+static int is_drum(const seq_t *s, int t);
+/* live recording into this track now (the UI's track): what its player plays is written (smk37-port.yaml) */
+static int smk_rec_player(const seq_t *s, int t)
+{
+    return s->rec && s->playing && !s->count_in && !s->rec_wait && t == s->rec_target && t >= 0 && t < NTRK &&
+           !is_drum(s, t);
+}
+#endif
 /* ---------------------------------------------------------------- random --- */
 /* a track whose player is PL_RAND (its steps generate notes; seq.c rand_notes) */
 static int rand_track(const seq_t *s, int t) { return t >= 0 && t < NTRK && !is_drum(s, t) && s->par[t][TP_PLAYER] % NPL == PL_RAND; }
@@ -794,16 +806,51 @@ static uint16_t rand_pool(seq_t *s, int t)
         return k < 0 ? 0u : lane_pool_get(s->P->lane, t, pat);
     }
 }
+#if BOARD_SMK37
+/* The SMK-37 build: the phrase seeds come from 4-digit codes (0..9999, shown and typed on the Players page), so a
+ * phrase is its code: a re-roll picks a new code, the seed is the code's (smk37-port.yaml seeds) */
+static uint32_t smk_seed_pit(uint32_t c) { return st_hash(0x1234567u ^ (c + 1u) * 0x9E3779B9u); }
+static uint32_t smk_seed_rh(uint32_t c) { return st_hash(0x89ABCDEFu ^ (c + 1u) * 0x85EBCA6Bu); }
+static void smk_seed_start(seq_t *s, int t)      /* a track's seeds from its start code */
+{
+    seq_trk_t *tr = &s->t[t];
+    uint16_t c = t < NTRK && s->seed_base[t] ? (uint16_t)(s->seed_base[t] - 1u) : (uint16_t)((t + 1) * 1111 % 10000);
+    tr->st_code_pit = tr->st_code_rh = c;
+    tr->st_seed_pit = smk_seed_pit(c);
+    tr->st_seed_rh = smk_seed_rh(c);
+}
+void seq_seed_set(seq_t *s, int t, int code)
+{
+    seq_trk_t *tr;
+    if (t < 0 || t >= NTRK || code < 0 || code > 9999)
+        return;
+    tr = &s->t[t];
+    s->seed_base[t] = (uint16_t)(code + 1);
+    smk_seed_start(s, t);
+    tr->st_cycle = tr->st_cyc = tr->st_step = 0;   /* (the phrase from its start) */
+}
+#endif
 /* a generator cycle ends: the phrase seeds move on, each at its knob's chance; 0 % keeps them, so it repeats */
 static void rand_wrap(seq_t *s, int t)
 {
     seq_trk_t *tr = &s->t[t];
     tr->st_cyc = 0;
     tr->st_cycle++;
+#if BOARD_SMK37
+    if (st_hash(tr->st_seed_pit + tr->st_cycle * 0x9E3779B9u) % 100u < (uint32_t)st_pct(s->par[t][TP_P2])) {
+        tr->st_code_pit = (uint16_t)(st_hash(tr->st_seed_pit ^ 0xA5A5A5A5u ^ tr->st_cycle) % 10000u);
+        tr->st_seed_pit = smk_seed_pit(tr->st_code_pit);
+    }
+    if (st_hash(tr->st_seed_rh + tr->st_cycle * 0x85EBCA6Bu) % 100u < (uint32_t)st_pct(s->par[t][TP_P3])) {
+        tr->st_code_rh = (uint16_t)(st_hash(tr->st_seed_rh ^ 0x5A5A5A5Au ^ tr->st_cycle) % 10000u);
+        tr->st_seed_rh = smk_seed_rh(tr->st_code_rh);
+    }
+#else
     if (st_hash(tr->st_seed_pit + tr->st_cycle * 0x9E3779B9u) % 100u < (uint32_t)st_pct(s->par[t][TP_P2]))
         tr->st_seed_pit = st_hash(tr->st_seed_pit ^ 0xA5A5A5A5u ^ tr->st_cycle);
     if (st_hash(tr->st_seed_rh + tr->st_cycle * 0x85EBCA6Bu) % 100u < (uint32_t)st_pct(s->par[t][TP_P3]))
         tr->st_seed_rh = st_hash(tr->st_seed_rh ^ 0x5A5A5A5Au ^ tr->st_cycle);
+#endif
 }
 /* the generator's step: begin is before the step fires, end after it (rests and mutes move it too) */
 static void rand_begin(seq_t *s, int t)
@@ -902,6 +949,18 @@ static void rand_notes(seq_t *s, int t, const step_t *st, int p, int ratchet, in
     }
     tag = TAG_STEP | (uint32_t)(p * 16 + ratchet * 1024);
     emit_note(s, t, note, vel, glide, tag, len_q8, o);
+#if BOARD_SMK37
+    if (!ratchet && smk_rec_player(s, t)) {      /* recording: the step keeps what it played, marked */
+        step_t *w = &tpat(s, t)->st[p];
+        uint32_t L = tr->step_q8 ? tr->step_q8 : seq_step_q8(s, t);
+        int q = (int)((len_q8 + L / 8u) / (L / 4u ? L / 4u : 1u));
+        for (int i = 0; i < SN; i++)
+            w->note[i] = 0;
+        w->note[0] = (uint8_t)note;
+        w->vel = (uint8_t)((vel < 1 ? 1 : vel > 127 ? 127 : vel) | STEP_PASS);
+        w->len = (uint8_t)step_len_code(q < 1 ? 1 : q);
+    }
+#endif
     tr->last_note[0] = (uint8_t)note;
     tr->last_step = (uint8_t)p;
     tr->last_vel = (uint8_t)vel;
@@ -1036,7 +1095,7 @@ static void fire_notes(seq_t *s, int t, const step_t *st, int p, uint32_t L, int
     seq_trk_t *tr = &s->t[t];
     const tpat_t *tp = tpat(s, t);
     const uint8_t *act = tr->act;
-    int vel = groove_vel(s, t, p, st->vel ? st->vel : 100), i, glide = 0, n = 0, tv = (int)act[SC_TONALITY] - 1, pl;
+    int vel = groove_vel(s, t, p, STEP_VEL(st) ? STEP_VEL(st) : 100), i, glide = 0, n = 0, tv = (int)act[SC_TONALITY] - 1, pl;
     uint32_t len_q8;
     if (act[SC_VELOCITY]) {
         int k = act[SC_VELOCITY] - 1;
@@ -1073,7 +1132,12 @@ static void fire_notes(seq_t *s, int t, const step_t *st, int p, uint32_t L, int
         if (pv < 8)                   /* 8 = off */
             glide = (int)((L >> 8) * (uint32_t)(pv * 10 + 10) / 4410u);   /* ms: samples * pct / 100 / 44.1 */
     }
+#if BOARD_SMK37
+    const int pass = STEP_IS_PASS(st);           /* recorded from the player: its notes as written, past it */
+    if (rand_track(s, t) && !pass) {
+#else
     if (rand_track(s, t)) {          /* the random player generates the step's note */
+#endif
         if (!skip_has(tr, p, st->note[0] ? st->note[0] : 60))   /* (a slot just recorded live: played already) */
             rand_notes(s, t, st, p, ratchet, vel, len_q8, glide, tv, o);
         return;
@@ -1086,6 +1150,10 @@ static void fire_notes(seq_t *s, int t, const step_t *st, int p, uint32_t L, int
         note = step_note(s, t, note, tv);
         tag = TAG_STEP | (uint32_t)(p * 16 + i + ratchet * 1024);
         pl = s->par[t][TP_PLAYER];
+#if BOARD_SMK37
+        if (pass)
+            pl = PL_OFF;
+#endif
         if (pl != PL_ARP && pl != PL_STRUM)   /* (the arp and the strum play the step's notes: below) */
             emit_note(s, t, note, vel, glide, tag, len_q8, o);
         tr->last_note[n++] = (uint8_t)note;
@@ -1093,6 +1161,10 @@ static void fire_notes(seq_t *s, int t, const step_t *st, int p, uint32_t L, int
     if (n && !ratchet && t == brain_src(s))   /* the FOLLOW track: its notes set the chord */
         brain_set_near_notes(s, tr->last_note, n);
     pl = s->par[t][TP_PLAYER];
+#if BOARD_SMK37
+    if (pass)
+        pl = PL_OFF;
+#endif
     if (n && pl == PL_ARP)
         step_arp(s, t, tr->last_note, n, vel, len_q8);
     else if (n && pl == PL_STRUM)
@@ -1106,7 +1178,7 @@ static void fire_notes(seq_t *s, int t, const step_t *st, int p, uint32_t L, int
 /* a muted track's step: what it would have hit, to the sink's ghost (the master's pump), nothing sounding */
 static void ghost_notes(seq_t *s, int t, const step_t *st, const seq_sink_t *o)
 {
-    int vel = st->vel ? st->vel : 100, i;   /* (the step's own: a groove's random velocity would draw from the
+    int vel = STEP_VEL(st) ? STEP_VEL(st) : 100, i;   /* (the step's own: a groove's random velocity would draw from the
                                              * track's generator and change what it plays when unmuted) */
     if (!is_drum(s, t)) {
         o->ghost(o->ctx, t, -1, vel);
@@ -1280,13 +1352,13 @@ static void apply_locks(seq_t *s, int t, int p, uint32_t L, const seq_sink_t *o)
         }
         v = l->val[p];
         if (v == LOCK_NONE) {
-            if (!tp->shape && !step_empty(&tp->st[p]))
+            if (!PAT_SHAPE(tp) && !step_empty(&tp->st[p]))
                 lock_put(s, t, l, r, LOCK_NONE, o);   /* a step that plays, unlocked: the knob's value */
             continue;                 /* (shape: holds, or keeps ramping toward the next lock) */
         }
         r->ramp = 0;
         lock_put(s, t, l, r, v, o);
-        if (!tp->shape || nramp >= RAMP_MAX)
+        if (!PAT_SHAPE(tp) || nramp >= RAMP_MAX)
             continue;
         for (d = 1; d < len; d++) {   /* the next locked step */
             q = (p + d) % len;
@@ -1298,7 +1370,7 @@ static void apply_locks(seq_t *s, int t, int p, uint32_t L, const seq_sink_t *o)
         r->from = (uint8_t)v;
         r->to = l->val[q];
         r->len = (L >> 8) * (uint32_t)d;
-        r->hold = r->len / 100u * (100u - (tp->shape > 100 ? 100u : tp->shape));
+        r->hold = r->len / 100u * (100u - (PAT_SHAPE(tp) > 100 ? 100u : PAT_SHAPE(tp)));
         r->age = 0;
         r->ramp = 1;
         nramp++;
@@ -1835,8 +1907,12 @@ static void track_reset(seq_t *s, int t)
     tr->grid_h = tr->grid_len = 0;
     tr->origin_h8 = now_h8(s);
     tr->pass = 0;
+#if BOARD_SMK37
+    smk_seed_start(s, t);
+#else
     tr->st_seed_pit = st_hash(0x1234567u ^ (uint32_t)(t + 1) * 0x9E3779B9u);
     tr->st_seed_rh = st_hash(0x89ABCDEFu ^ (uint32_t)(t + 1) * 0x85EBCA6Bu);
+#endif
     tr->st_cycle = 0;
     tr->st_cyc = 0;
     tr->st_step = 0;
@@ -2013,7 +2089,7 @@ static void kit_emit(seq_t *s, int t, const step_t *st, int p, uint32_t L, uint3
     seq_trk_t *tr = &s->t[t];
     const tpat_t *tp = tpat(s, t);
     kit_rt_t *R = s->krt[t];
-    int base = st->vel ? st->vel : 100, g = groove_vel(s, t, p, base), semi = step_tune(s->P->lane, t, s->ppat[t], p);
+    int base = STEP_VEL(st) ? STEP_VEL(st) : 100, g = groove_vel(s, t, p, base), semi = step_tune(s->P->lane, t, s->ppat[t], p);
     int rv = -1, i;
     int8_t vl[NDRUM], tl[NDRUM];
     uint32_t len0 = st->len ? len_of(L, st->len) : L / 100u * (tp->nlen > 100 ? 100u : tp->nlen);
@@ -2089,7 +2165,7 @@ static void kit_group(seq_t *s, int t, const step_t *st, int p, uint32_t L, uint
     if ((s->mute >> t & 1u) || punch_muted(s, t)) {
         if (o->ghost)
             for (b = m; b; b &= b - 1u)
-                o->ghost(o->ctx, t, __builtin_ctz(b), st->vel ? st->vel : 100);
+                o->ghost(o->ctx, t, __builtin_ctz(b), STEP_VEL(st) ? STEP_VEL(st) : 100);
         return;
     }
     if (g->pulse || g->hold) {        /* the trick's step: it covers the next n steps (these sounds of them) */
@@ -2504,11 +2580,43 @@ static void fire_fills(seq_t *s, const seq_sink_t *o)
 }
 
 /* ---------------------------------------------------------- the players --- */
+#if BOARD_SMK37
+/* the arp's and the strum's notes from the keys (not a step's), while live recording: written as a key's would be,
+ * the step marked to pass the player (its own notes then go: the player's output replaces what it played from) */
+static int smk_rec_from_player(const seq_t *s, int t, uint32_t tag)
+{
+    int pl = s->par[t][TP_PLAYER];
+    uint32_t k = tag & 0xF00u;
+    if (!smk_rec_player(s, t) || (k != TAG_ARP && k != TAG_PLAYER))
+        return 0;
+    return pl == PL_STRUM || (pl == PL_ARP && s->player[t].nheld);
+}
+static void smk_rec_on(seq_t *s, int t, int note, int vel)
+{
+    int i;
+    rec_key_on(s, t, note, vel);
+    for (i = 0; i < 8; i++)
+        if (s->rec_note[i] == note && s->rec_trk[i] == t && s->rec_step[i] < NSTEP) {
+            step_t *st = &tpat(s, t)->st[s->rec_step[i]];
+            if (!STEP_IS_PASS(st)) {
+                for (int j = 0; j < SN; j++)
+                    st->note[j] = 0;
+                st->note[0] = (uint8_t)note;
+                st->vel = (uint8_t)((vel < 1 ? 1 : vel > 127 ? 127 : vel) | STEP_PASS);
+            }
+            break;
+        }
+}
+#endif
 static void player_note_on(seq_t *s, int t, int note, int vel, int glide_ms, uint32_t tag, const seq_sink_t *o)
 {
     if (o->note_on)
         o->note_on(o->ctx, t, note, vel, glide_ms, tag);
     midi_on(s, t, note, vel, o);
+#if BOARD_SMK37
+    if (smk_rec_from_player(s, t, tag))
+        smk_rec_on(s, t, note, vel);
+#endif
 }
 
 static void player_note_off(seq_t *s, int t, int note, uint32_t tag, const seq_sink_t *o)
@@ -2516,6 +2624,10 @@ static void player_note_off(seq_t *s, int t, int note, uint32_t tag, const seq_s
     if (o->note_off)
         o->note_off(o->ctx, t, tag);
     midi_off(s, t, note, o);
+#if BOARD_SMK37
+    if ((tag & 0xF00u) == TAG_ARP || (tag & 0xF00u) == TAG_PLAYER)
+        rec_key_off(s, t, note);                 /* (its length, if it was recorded) */
+#endif
 }
 
 static void sounding_add(player_t *pl, int note)
@@ -2933,8 +3045,12 @@ static void players_follow_par(seq_t *s, const seq_sink_t *o)
             arp_stop(s, t, o);
             pl->nsroll = 0;
             pl->sroll_to_next = NEVER;
+#if BOARD_SMK37
+            smk_seed_start(s, t);
+#else
             s->t[t].st_seed_pit = st_hash(0x1234567u ^ (uint32_t)(t + 1) * 0x9E3779B9u);
             s->t[t].st_seed_rh = st_hash(0x89ABCDEFu ^ (uint32_t)(t + 1) * 0x85EBCA6Bu);
+#endif
             s->t[t].st_cycle = s->t[t].st_cyc = s->t[t].st_step = 0;
             s->t[t].st_pool_epoch = 0;
             s->t[t].st_pool_lane = 0xFF;
@@ -2977,7 +3093,7 @@ static void rec_key_on(seq_t *s, int t, int note, int vel)
     tpat_t *tp = tpat(s, t);
     seq_trk_t *tr = &s->t[t];
     uint32_t L = tr->step_q8 ? tr->step_q8 : seq_step_q8(s, t);
-    int p = tr->pos, i, q = tp->quant > 100 ? 100 : tp->quant;
+    int p = tr->pos, i, q = PAT_QUANT(tp) > 100 ? 100 : PAT_QUANT(tp);
     int32_t age = (int32_t)(tr->age > L ? L : tr->age) - (int32_t)s->ahead, ticks;
     int early = 0;
     step_t *st;
@@ -3137,7 +3253,7 @@ static void rec_go(seq_t *s, int t, int note, int vel, const seq_sink_t *o)
 static void rec_count_in(seq_t *s, int t, int note, int vel)
 {
     tpat_t *tp = tpat(s, t);
-    uint32_t L = seq_step_q8(s, t), six = six_q8(s), left, q = tp->quant > 100 ? 100u : tp->quant;
+    uint32_t L = seq_step_q8(s, t), six = six_q8(s), left, q = PAT_QUANT(tp) > 100 ? 100u : PAT_QUANT(tp);
     int32_t ticks;
     if (s->count_in != 1 || s->countin_six > 16 || s->ext)
         return;
@@ -3167,6 +3283,10 @@ static void key_in(seq_t *s, int t, int note, int on, int vel, int raw, const se
     if (on && s->rec && s->playing && !s->count_in) {
         if (s->rec_wait)
             rec_go(s, t, note, vel, o);
+#if BOARD_SMK37
+        else if (t == s->rec_target && (player == PL_ARP || player == PL_STRUM) && !is_drum(s, t))
+            ;                                    /* (the player's notes are recorded: player_note_on) */
+#endif
         else
             rec_key_on(s, t, note, vel);
     } else if (on && s->rec && s->playing && s->count_in && !s->rec_wait) {

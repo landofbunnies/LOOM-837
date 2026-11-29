@@ -14,6 +14,26 @@ static const char *const BTN_LABEL[NB] = {"FX", "SCALE", "CHORD", "NOTE REPEAT",
                                           "SEQ", "SEQ PLAY", "SEQ REC", "OCTAVE-", "OCTAVE+", "KNOB BANK",
                                           "FADER BANK", "<", ">"};
 
+/* seeds (smk37-port.yaml): a code as four digits, a random player's codes as the page shows them */
+static uint16_t smk_band_code = 0xFFFFu;           /* the band's seed (RANDOMIZE PRESETS, a new project): unknown */
+static char *smk_code4(char *o, uint32_t c)        /* "0420" */
+{
+    o[0] = (char)('0' + c / 1000u % 10u), o[1] = (char)('0' + c / 100u % 10u);
+    o[2] = (char)('0' + c / 10u % 10u), o[3] = (char)('0' + c % 10u), o[4] = 0;
+    return o + 4;
+}
+static char *smk_seed_txt(char *o, int trk)        /* "4207", or "4207/0815" when pitch and rhythm went apart */
+{
+    const seq_trk_t *tr = &seq.t[trk < NTRK ? trk : 0];
+    char *e = smk_code4(o, tr->st_code_pit);
+    if (tr->st_code_rh != tr->st_code_pit) {
+        *e++ = '/';
+        e = smk_code4(e, tr->st_code_rh);
+    }
+    return e;
+}
+static uint32_t smk_band_seed(uint32_t code) { return code * 2654435761u + 0x9E3779B9u; }
+
 static const struct { const char *fm1, *smk; } SMK_WORD[] = {
     {"SELECT", "K2"}, {"ALGORITHM", "K3"}, {"ALGO", "K3"}, {"PRESETS", "K4"}, {"PRESET", "K4"}, {"KNOBS", "K5-K8"},
     {"SEL", "SCALE"}, {"HOME", "PATCH"}, {"GLO", "GLOBE"}, {"SAVE", "BT"}, {"EDIT", "PARA"}, {"ENV", "CHORD"},

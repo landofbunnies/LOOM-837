@@ -4729,8 +4729,15 @@ static void bus_piece(synth_t *s, int core, int trk, float *l, float *r, float *
 }
 /* a slot on a pair (a synth track's bus; a kit's, kit 1: its ring at C4, its stage always both sides, as the kit's
  * character ran), in place (dsp/efx.c efx_slot_run; its memory the pool's) */
+#if BOARD_SMK37
+uint8_t synth_ins_off[NTRK];                     /* the SMK-37 build: a track's inserts off (bit 0, 1), its pattern's */
+#endif
 static void slot_run(synth_t *s, trk_t *t, efx_slot_t *sl, int kit, float *bl, float *br, uint32_t n)
 {
+#if BOARD_SMK37
+    if (synth_ins_off[t - s->t] >> (sl - t->sl) & 1u)
+        return;                                  /* (the dry passes) */
+#endif
     efx_slot_run(sl, kit, s->bpm, t->ins_in, sl->at >= 0 ? efx_pool[(int)sl->at] : 0, bl, br, n);
 }
 /* a bus's pair (bl, br: its voices' sum) through its slots, its gains and sends into l, r, s1, s2, its share of the

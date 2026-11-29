@@ -766,7 +766,7 @@ static void rec_knob(int k, int32_t e)
     else if (k == 2) {
         if (!is_seqt(trk))
             return;
-        tpat(trk)->quant = (uint8_t)clampi(tpat(trk)->quant + e, 0, 100);
+        tpat(trk)->quant = (uint8_t)(PAT_KEEP(tpat(trk)->quant) | clampi(PAT_QUANT(tpat(trk)) + e, 0, 100));
     } else {
         proj.rsv[2] = (uint8_t)((proj.rsv[2] & ~1u) | (e > 0));   /* (bit 0; bit 1: SCENES_AT_END) */
         seq.rec_replace = (uint8_t)(proj.rsv[2] & 1u);
@@ -972,13 +972,13 @@ static void kit_vel(int trk, int s, int e)
     int snd = ui.dsound % NDRUM, pt = cur_pat(trk), ln = lane_find(pats.lane, trk, pt, (int)(LANE_VEL0 + (unsigned)snd));
     int own = ln >= 0 ? pats.lane[ln].val[s] : LOCK_NONE, v;
     if (!kit_has(st, snd + 1) || __builtin_popcount(kit_mask(st)) < 2) {
-        st->vel = (uint8_t)clampi((own != LOCK_NONE ? own : st->vel) + e, 1, 127);
+        st->vel = (uint8_t)(PAT_KEEP(st->vel) | clampi((own != LOCK_NONE ? own : STEP_VEL(st)) + e, 1, 127));
         if (ln >= 0)
             pats.lane[ln].val[s] = LOCK_NONE;
         return;
     }
-    v = clampi((own != LOCK_NONE ? own : st->vel) + e, 1, 127);
-    if (v == st->vel) {
+    v = clampi((own != LOCK_NONE ? own : STEP_VEL(st)) + e, 1, 127);
+    if (v == STEP_VEL(st)) {
         if (ln >= 0)
             pats.lane[ln].val[s] = LOCK_NONE;
         return;
@@ -1001,7 +1001,7 @@ static void step_knob(int k, int32_t e)          /* k 4: the nudge (OCT-/OCT+) *
             if (k == 0 && is_drum(trk))
                 kit_vel(trk, step_shown(i), (int)e);
             else if (k == 0)
-                st->vel = (uint8_t)clampi(st->vel + e, 1, 127);
+                st->vel = (uint8_t)(PAT_KEEP(st->vel) | clampi(STEP_VEL(st) + e, 1, 127));
             else if (k == 1)
                 st->len = (uint8_t)clampi(st->len + e, 0, step_len_code(tpat(trk)->len * 4));   /* (the pattern's
                                                                                                 * length at most) */
@@ -1579,6 +1579,9 @@ static int smk_vel(int k);
 static void smk_button(int b);
 static void smk_after_enc(int32_t *ev);
 static void smk_frame(void);
+static uint8_t smk_seed_mode;
+static void smk_seed_open(int mode);
+static void smk_seed_input(uint32_t pressed);
 #endif
 void app_tick(void)
 {
@@ -2483,13 +2486,13 @@ static void bar_knob(int k, int32_t e)
         return;
     undo_keep();
     if (k == 0)
-        tp->quant = (uint8_t)clampi(tp->quant + e, 0, 100);
+        tp->quant = (uint8_t)(PAT_KEEP(tp->quant) | clampi(PAT_QUANT(tp) + e, 0, 100));
     else if (k == 1)
         tp->nlen = (uint8_t)clampi(tp->nlen + e, 0, 100);
     else if (k == 2)
         tp->groove = (int8_t)clampi(tp->groove + e, -99, 99);
     else
-        tp->shape = (uint8_t)clampi(tp->shape + e, 0, 100);
+        tp->shape = (uint8_t)(PAT_KEEP(tp->shape) | clampi(PAT_SHAPE(tp) + e, 0, 100));
     mark_dirty();
 }
 static void glfo_knob(int k, int32_t e)          /* the shared LFO's knobs (synth.h: the conductor's LFO slots) */
@@ -4263,6 +4266,19 @@ static uint32_t proj_seed = 1;
 static void do_random_sounds(void)               /* HOME's RANDOMIZE PRESETS: T2-T8 a new band, the patterns kept */
 {
     undo_sounds(1, NTRK - 1);
+#if BOARD_SMK37
+    {   /* the band from a four-digit seed, shown (BAND FROM SEED types it back) */
+        char m[24];
+        smk_band_code = (uint16_t)((plat_ms() * 2654435761u ^ proj_seed++) % 10000u);
+        project_random_sounds(smk_band_seed(smk_band_code));
+        for (int t = 1; t < NTRK; t++)
+            engine_set_all(t);
+        mark_dirty();
+        smk_code4(s_cat(m, "band seed "), smk_band_code);
+        say("RANDOMIZED", m);
+        return;
+    }
+#endif
     project_random_sounds(plat_ms() * 2654435761u ^ proj_seed++);
     for (int t = 1; t < NTRK; t++)
         engine_set_all(t);
@@ -4274,7 +4290,12 @@ static void new_proj(int slot)                   /* slot < 0: the first free one
     engine_transport(0);
     engine_panic();
     project_defaults();
+#if BOARD_SMK37
+    smk_band_code = (uint16_t)((plat_ms() * 2654435761u ^ proj_seed++) % 10000u);
+    project_random_sounds(smk_band_seed(smk_band_code));   /* a band of its own each time, from a seed (GLO shows it) */
+#else
     project_random_sounds(plat_ms() * 2654435761u ^ proj_seed++);   /* a band of its own each time */
+#endif
     after_load();
     ui.dirty = 1;
     proj_slot = PROJ_NOSLOT;
@@ -4519,6 +4540,29 @@ static void action_run(int a)
             mod_add(mod_pick_tgt(), p);
         break;
     }
+#if BOARD_SMK37
+    case A_SEED: case A_BAND_SEED:               /* type a seed: K5..K8 its digits (smk_panel.c) */
+        lst.open = 0;
+        smk_seed_open(a == A_SEED ? 1 : 2);
+        break;
+    case A_PAT_INS: {                            /* this pattern: the page's insert on or off (pattern.h PAT_INS*) */
+        int trk = sel_trk(), two = ui.page == P_INSERT;
+        tpat_t *tp = tpat(trk);
+        char a2[24];
+        if (trk >= NTRK || !is_seqt(trk))
+            break;
+        undo_keep();
+        if (two)
+            tp->quant ^= PAT_INS2_OFF;
+        else
+            tp->shape ^= PAT_INS1_OFF;
+        mark_dirty();
+        num_s((uint32_t)cur_pat(trk) + 1u, s_cat(a2, two ? "INSERT 2 P" : "INSERT 1 P"));
+        say(a2, PAT_INS_OFF(tp) >> two & 1u ? "off in this pattern" : "on in this pattern");
+        list_build();
+        break;
+    }
+#endif
     case A_GO_FX1: case A_GO_FX2:                /* Sends: FX I's or FX II's page, GLO's */
         lst.open = 0;
         ui.page = ui.glo_pg = (uint8_t)(a == A_GO_FX1 ? P_FX1 : P_FX2);
@@ -4797,6 +4841,12 @@ static void input(void)
     int32_t e, ev[NE];
 #if BOARD_SMK37
     smk_frame();                                 /* the faders and wheels */
+    if (smk_seed_mode) {                         /* typing a seed: K5..K8 the digits, SCALE sets it, PATCH leaves */
+        smk_seed_input(btn & ~ui.btn);
+        ui.btn = btn;
+        ui.keys = keys;
+        return;
+    }
 #endif
     ch = btn ^ ui.btn;
     ui.btn = btn;

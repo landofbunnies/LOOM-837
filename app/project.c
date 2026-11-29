@@ -598,8 +598,8 @@ static void patterns_clamp(void)
                 tp->groove = 0;
             if (tp->nlen > 100)                           /* the note length, % of a step */
                 tp->nlen = 50;
-            if (tp->quant > 100)
-                tp->quant = 100;
+            if (PAT_QUANT(tp) > 100)
+                tp->quant = (uint8_t)(PAT_KEEP(tp->quant) | 100u);
             for (k = 0; k < NSTEP; k++) {
                 step_t *s = &tp->st[k];
                 if (t < NTRK && proj.trk[t].par[TP_ENGINE] == EG_DRUMLINE)

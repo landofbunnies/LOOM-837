@@ -44,8 +44,24 @@ Every hint, help card and message on the SMK-37 names the control printed on its
 
 Hold OCTAVE- and OCTAVE+ at power-on for the hardware calibration (each button and knob taught by its name).
 
+## What the SMK-37 build adds
+
+- **Inserts per pattern.** On FX's Insert 1 or Insert 2 page, SCALE's list has THIS PATTERN: the insert on or off
+  while this pattern plays (each pattern its own; the effect and its knobs stay the track's). The switches sit in
+  the pattern (the top bits of its shape and quantise), so a project carries them; a project from the FM-1 has every
+  insert on. Moved back to an FM-1, a pattern with an insert off plays its quantise and shape at 100.
+- **Recording a player.** With the arp, the strum or the random player on, record as usual (hold SEQ REC, or SEQ REC
+  and SEQ PLAY): what the player plays is written, not the keys you hold. Those steps play as written, past the
+  player, so the loop stays as you heard it while the player plays on. The arp's notes from the pattern's own steps
+  are not written again. On a track that follows the conductor, its shift applies again to what was recorded.
+- **Seeds.** The random player's phrase has a four-digit seed, always on the Players page ("SEED 4207"; two codes
+  when pitch % and rhythm % have moved them apart). SCALE's list SEED types one: K5-K8 the digits, SCALE sets it
+  (the phrase starts over from it), PATCH leaves. Each track starts from its own (T1 1111, T2 2222 ...). RANDOMIZE
+  PRESETS and a new project say their band's seed; PATCH's list BAND FROM SEED makes that band again from one typed.
+  A typed phrase seed lasts until the power goes off (the project format has no room for it yet).
+
 What the SMK-37 cannot do: MIDI in on the TRS jack (its pin is a key-matrix row), the headphone switch and the SD
-card. The user sample bank is 108 KB (the FM-1's 200 KB): the SMK-37's flash keeps its own calibration and stock
+card. The user sample bank is 104 KB (the FM-1's 200 KB): the SMK-37's flash keeps its own calibration and stock
 resources, which are never written.
 
 ## Build

@@ -107,6 +107,27 @@ typedef struct {
     uint8_t lstart;                   /* the loop: the first step it plays, 0-based (0 = the first) */
     uint8_t lend;                     /* and where it ends: the last step + 1 (0 = the pattern's end) */
 } tpat_t;                             /* 776 bytes */
+#if BOARD_SMK37
+/* The SMK-37 build: each pattern switches its track's Insert 1 and Insert 2 on or off (smk37-port.yaml,
+ * per_pattern_fx), in the top bits of shape and quant (each 0..100): 1 = that insert off while the pattern plays. A
+ * project from the FM-1 has them clear (on). Read the values through PAT_SHAPE / PAT_QUANT, keep the bit with PAT_KEEP */
+#define PAT_INS1_OFF 0x80u                /* in shape */
+#define PAT_INS2_OFF 0x80u                /* in quant */
+#define PAT_SHAPE(p) ((p)->shape & 0x7Fu)
+#define PAT_QUANT(p) ((p)->quant & 0x7Fu)
+#define PAT_KEEP(v) ((v) & 0x80u)
+#define PAT_INS_OFF(p) (((p)->shape >> 7 & 1u) | ((p)->quant >> 7 & 1u) << 1)   /* bit 0 Insert 1, bit 1 Insert 2 */
+/* a step recorded from a player's notes (the arp's, the strum's, the random player's: smk37-port.yaml record_player)
+ * plays as written, past the player: the top bit of its velocity (1..127). STEP_VEL reads the velocity */
+#define STEP_PASS 0x80u
+#define STEP_VEL(st) ((st)->vel & 0x7Fu)
+#define STEP_IS_PASS(st) (((st)->vel & STEP_PASS) != 0u)
+#else
+#define STEP_VEL(st) ((st)->vel)
+#define PAT_SHAPE(p) ((p)->shape)
+#define PAT_QUANT(p) ((p)->quant)
+#define PAT_KEEP(v) 0u
+#endif
 /* the loop the pattern plays, cropped to its length: steps from .. to - 1 (a pattern never plays outside it) */
 static inline void pat_loop(const tpat_t *p, int *from, int *to)
 {

@@ -130,6 +130,9 @@ typedef struct {                      /* one track's runtime (interrupt only) */
     /* random (PL_RAND), interrupt only: the phrase seeds, re-rolled at a generator cycle's wrap, and the
      * pool lane's cache (pattern.h LANE_POOL) */
     uint32_t st_seed_pit, st_seed_rh;
+#if BOARD_SMK37
+    uint16_t st_code_pit, st_code_rh; /* the SMK-37 build: the seeds' 4-digit codes, 0..9999 (the seeds are theirs) */
+#endif
     uint16_t st_cycle, st_pool_epoch;
     uint8_t st_cyc, st_step, st_pool_lane;   /* the generator step, the step firing (ratchets reuse it), cached lane */
     uint8_t st_cover, st_last_note, st_last_vel;   /* a pulse's covered steps repeat the note that fired */
@@ -301,6 +304,9 @@ typedef struct {
     volatile uint8_t rec_replace;     /* live record replaces: the steps the playhead passes on rec_target are
                                        * cleared, unless written in this pass (the UI's MODE) */
     volatile uint8_t rec_target;      /* the track the keys record into (the UI's) */
+#if BOARD_SMK37
+    uint16_t seed_base[NTRK];         /* the random player's seed a track starts from, + 1 (0: its own, 1111 x track) */
+#endif
     uint32_t rec_written[NSEQT][2];   /* steps written since the playhead last passed them */
     uint32_t rec_age[8];
     /* the weave (pattern.h weave_step): a track weaving plays its pattern crossed with wv_from's pattern wv_pat by
@@ -356,6 +362,9 @@ int seq_bar_step(const seq_t *s);                   /* 0..15: the sixteenth of t
 
 /* the keys (main loop): through the track's player and the brain, to the engine; tag = the key */
 void seq_key(seq_t *s, int trk, int note, int on, int vel);
+#if BOARD_SMK37
+void seq_seed_set(seq_t *s, int trk, int code);   /* the random player's phrase from seed code 0..9999, from its start */
+#endif
 /* a key that came in over MIDI: played and recorded as seq_key's, but nothing of it goes back out (its notes, and
  * what a player makes of it: a DAW monitoring the FM-1 would loop) */
 void seq_key_midi(seq_t *s, int trk, int note, int on, int vel);

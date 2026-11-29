@@ -332,7 +332,12 @@ enum { A_CLEAR_NOTES, A_CLEAR_LOCKS, A_CLEAR_BOTH, A_COPY_PAT, A_PASTE_PAT, A_RO
        A_SHIFT, A_LARGE_TYPE, A_CC_IN, A_MOD_VIEW, A_CPU, A_PROJ1, A_PROJ2, A_PROJ3,
        A_MOD_LANE, A_MOD_REMOVE, A_MOD_CLEAR, A_MOD_TRK, A_MOD_PG, A_MOD_KNOB, A_MOD_ADD, A_MOD_LEARN,
        A_MOD_KIND, A_MOD_TTRK, A_MOD_TPG, A_MOD_TKNOB, A_MOD_TLEARN, A_GO_FX1, A_GO_FX2, A_K1LEVEL, A_KSWTO, A_SLOT_X1, A_SLOT_X2, A_SLOT_X3, A_SLOT_X4,
-       A_ME_TGT1, A_ME_REL1, A_ME_LOOP1, A_ME_TGT2, A_ME_REL2, A_ME_LOOP2, NACTIONS };   /* (A_ME_*: the mod envelopes' rows,
+       A_ME_TGT1, A_ME_REL1, A_ME_LOOP1, A_ME_TGT2, A_ME_REL2, A_ME_LOOP2,
+#if BOARD_SMK37
+       A_PAT_INS,                                   /* an Insert page's: this pattern plays the insert, or not */
+       A_SEED, A_BAND_SEED,                         /* the random player's seed; a band from a seed */
+#endif
+       NACTIONS };   /* (A_ME_*: the mod envelopes' rows,
                                                      * set as A_SLOT_X* are) */   /* (A_SLOT_X*: a slot page's
                                                      * extras; A_GO_FX*: Sends' way to GLO's FX I, FX II) */
 static const char *const ACTION_NAME[NACTIONS] = {
@@ -348,7 +353,11 @@ static const char *const ACTION_NAME[NACTIONS] = {
     "COPY SCENE", "PASTE SCENE", "DUPLICATE SLOT", "KIT FILTER", "SHIFT NOTES", "LARGE TYPE", "CC IN",
     "MOD VIEW", "CPU", "PROJ 1", "PROJ 2", "PROJ 3", "LANE", "REMOVE LANE", "CLEAR LANE", "TRACK", "PAGE", "KNOB",
     "ADD LANE", "LEARN", "SHAPE", "TARGET TRACK", "TARGET PAGE", "TARGET KNOB", "LEARN TARGET", "FX I", "FX II", "OSC 1 LEVEL", "SWEEP TO", "EXTRA 1", "EXTRA 2", "EXTRA 3", "EXTRA 4",
-    "TARGET", "RELEASE", "LOOP", "TARGET", "RELEASE", "LOOP"};
+    "TARGET", "RELEASE", "LOOP", "TARGET", "RELEASE", "LOOP",
+#if BOARD_SMK37
+    "THIS PATTERN", "SEED", "BAND FROM SEED",
+#endif
+};
 _Static_assert(NPROJ == 3, "GLO's list: an action a slot (A_PROJ1..A_PROJ3)");
 static const char *const CLEAR_WHAT[3] = {"notes", "locks", "notes and locks"};
 /* a pick ALGORITHM sets at once (a setting: SEL only leaves the list), as against a choice SEL then carries out */
@@ -1951,9 +1960,9 @@ static void step_knobs(knob_t *k)
     if (is_drum(sel_trk())) {                         /* a kit: the velocity of the sound shown (its own, or the step's) */
         int own = kit_has(st, ui.dsound % NDRUM + 1) ? step_vel(pats.lane, sel_trk(), cur_pat(sel_trk()),
                                                               step_shown(ui.held_first), ui.dsound % NDRUM) : 0;
-        kn(&k[0], "VEL", own ? own : st->vel, 127);
+        kn(&k[0], "VEL", own ? own : STEP_VEL(st), 127);
     } else
-        kn(&k[0], "VEL", st->vel, 127);
+        kn(&k[0], "VEL", STEP_VEL(st), 127);
     t[0] = 0;
     step_len_text(st->len, t, tp->nlen);
     kv(&k[1], "LENGTH", t, st->len, step_len_code(tp->len * 4));
@@ -2147,7 +2156,7 @@ static void page_knobs(knob_t *k)
         kname(&k[0], "CLICK", METRO_NAME, proj.metronome, 3);
         kname(&k[1], "COUNT", CIN, proj.rsv[0] < NCIN ? proj.rsv[0] : 0, NCIN);
         if (is_seqt(trk))
-            kn(&k[2], "QUANT", tp->quant, 100);
+            kn(&k[2], "QUANT", PAT_QUANT(tp), 100);
         kname(&k[3], "MODE", MODE, proj.rsv[2] & 1u, 2);
         return;
     }
@@ -2241,12 +2250,12 @@ static void page_knobs(knob_t *k)
     case P_BAR:
         if (!is_seqt(trk))
             break;
-        kn(&k[0], "QUANT", tp->quant, 100);
+        kn(&k[0], "QUANT", PAT_QUANT(tp), 100);
         e = num_s(tp->nlen, t);
         s_cat(e, "%");
         kv(&k[1], "NOTE", t, tp->nlen, 100);
         kn(&k[2], "GROOVE", tp->groove, 0);
-        kn(&k[3], "SHAPE", tp->shape, 100);
+        kn(&k[3], "SHAPE", PAT_SHAPE(tp), 100);
         break;
     case P_ENGINE:
         if (is_aux(trk))
@@ -3627,6 +3636,14 @@ static void list_home(int keep)
         }
     list_head("more");
     list_add(ACTION_NAME[A_RANDOM_SOUNDS], 0, LK_ACTION, A_RANDOM_SOUNDS);
+#if BOARD_SMK37
+    {   /* the band's seed: shown, and a band from one typed */
+        char bs[8];
+        if (smk_band_code < 10000u)
+            smk_code4(bs, smk_band_code);
+        list_add(ACTION_NAME[A_BAND_SEED], smk_band_code < 10000u ? bs : "type one", LK_ACTION, A_BAND_SEED);
+    }
+#endif
     list_add(ACTION_NAME[A_PANIC], 0, LK_ACTION, A_PANIC);
 }
 /* EDIT: the sound's actions (EDIT only: the other buttons' lists are their knobs) */
@@ -3896,12 +3913,27 @@ static void list_build(void)
             list_mix(g);
         knobs = 0;
     }
+#if BOARD_SMK37
+    if (b == B_ARP && trk < NTRK && !is_drum(trk) && pl_type(trk) == PL_RAND) {   /* the phrase's seed: typed */
+        char sv[12];
+        smk_seed_txt(sv, trk);
+        list_add(ACTION_NAME[A_SEED], sv, LK_ACTION, A_SEED);
+    }
+#endif
     if (knobs) {                                     /* the button's knobs, page by page (FX: the page's own) */
         if (b == B_FX) {
             if (keep == P_SENDS) {                   /* (the two effects the sends feed: their pages, GLO's) */
                 list_add(ACTION_NAME[A_GO_FX1], fx_label(AUX_FX1), LK_ACTION, A_GO_FX1);
                 list_add(ACTION_NAME[A_GO_FX2], fx_label(AUX_FX2), LK_ACTION, A_GO_FX2);
             }
+#if BOARD_SMK37
+            if ((keep == P_CHARACTER || keep == P_INSERT) && trk < NTRK) {   /* this pattern: the insert on or off */
+                char pv[12];                         /* "P3 off" (list_add copies it) */
+                s_cat(num_s((uint32_t)cur_pat(trk) + 1u, s_cat(pv, "P")),
+                      PAT_INS_OFF(tpat(trk)) >> (keep == P_INSERT) & 1u ? " off" : " on");
+                list_add(ACTION_NAME[A_PAT_INS], pv, LK_ACTION, A_PAT_INS);
+            }
+#endif
             list_page_section(keep);
         }
         else {
@@ -4689,7 +4721,7 @@ static void draw_bar(void)
     uint32_t h = hash_u(hash_u(2166136261u, 0xBAu), (uint32_t)trk | (uint32_t)cur_pat(trk) << 4 | (uint32_t)tp->len << 8 |
                                           (uint32_t)tp->scale << 16 | (uint32_t)eng_step[trk] << 20 | (uint32_t)playing() << 28);
     char t[48], *e;
-    h = hash_u(h, (uint32_t)(tp->groove + 100) | (uint32_t)proj.groove << 8 | (uint32_t)tp->quant << 16 |
+    h = hash_u(h, (uint32_t)(tp->groove + 100) | (uint32_t)proj.groove << 8 | (uint32_t)PAT_QUANT(tp) << 16 |
                       (uint32_t)ui.bar << 24 | (uint32_t)is_drum(trk) << 28);
     h = hash_u(h, (uint32_t)tp->lstart | (uint32_t)tp->lend << 8 | (uint32_t)seq.t[trk].bq_go << 16 | (uint32_t)seq.t[trk].bq_f << 24);
     h = hash_u(h, seq.t[trk].bq_e);
@@ -4737,7 +4769,7 @@ static void draw_bar(void)
     if (tp->groove > 0)
         e = s_cat(e, "+");
     e = num_i(tp->groove, e);
-    e = num_s((uint32_t)tp->quant, s_cat(e, ", quantise "));
+    e = num_s((uint32_t)PAT_QUANT(tp), s_cat(e, ", quantise "));
     s_cat(e, "%");
     cv_text(12, LY(86, MAIN_H - 27), F_CAP, t, K_DIM);
     cv_text(12, LY(100, MAIN_H - 15), F_CAP, is_drum(trk) ? "white keys: the bar's steps, black keys: sounds"
@@ -6881,8 +6913,19 @@ static void draw_players(void)
     for (int i = 0; i < 4; i++)
         h = hash_u(h, pr->phys[i]);
     h = hash_u(h, (uint32_t)ui.oct + 8u);
+#if BOARD_SMK37
+    if (trk < NTRK && pl == PL_RAND)
+        h = hash_u(h, (uint32_t)seq.t[trk].st_code_pit | (uint32_t)seq.t[trk].st_code_rh << 16);
+#endif
     if (!begin_main(h))
         return;
+#if BOARD_SMK37
+    if (trk < NTRK && !is_drum(trk) && pl == PL_RAND) {   /* the phrase's seed, always in sight (SCALE types one) */
+        char sd[16];
+        smk_seed_txt(s_cat(sd, "SEED "), trk);
+        cv_text(232 - text_w(F_CAP, sd), 4, F_CAP, sd, K_DIM);
+    }
+#endif
     if (is_drum(trk)) {
         cv_text(12, 4, &FONT_B, "no player", K_DIM);
         cv_text(12, 24, F_CAP, "a kit's keys are its sounds: no arp, no strum", K_DIM);

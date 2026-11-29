@@ -14,7 +14,7 @@ usb_audio_first = true         # the audio streaming interface listed first (mac
 usb_audio_out = false
 usb_audio_channels = 10        # the master on 1 and 2, tracks 1..8 on 3..10 (each at its level, before its pan: engine.c TRK_TAP); 44.1 kHz
 usb_host = false               # the USB port as a MIDI host (Setup's USB PORT; 0.10 to 0.18): off since 0.19, its 3.8 KB of flash for the engines
-app_end_smk37 = 0x98000        # the SMK-37 build (BOARD=smk37): a sector more for its panel code (app.h's SMK map)
+app_end_smk37 = 0x99000        # the SMK-37 build (BOARD=smk37): two sectors more for its panel code (app.h's SMK map)
 app_end = 0x97000              # the app area to 0x97000 (fm1-base's bigger slot): 16 KB more, what was PLAT_XDATA0, the sample bank's
                                # third window until 0.19 (the bank 200 KB since: dsp/sample.h); the projects, presets and resources stay
 mirror = false                 # the screen and the panel on a computer over USB: off since 0.19, its RAM (~7.8 KB) for tulle's grains

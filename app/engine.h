@@ -68,6 +68,7 @@ void engine_key(int trk, int note, int on, int vel);     /* a key through the se
 void engine_keys_off(int trk);
 #if BOARD_SMK37
 void engine_wheel_bend(int trk, int cents);   /* the SMK-37's pitch wheel (engine.c) */
+void engine_seed(int trk, int code);           /* the SMK-37 build: a random player's seed code 0..9999 */
 #endif
 void engine_punch(int fx, int on, int target_trk);
 void engine_brain_key(int note, int on);

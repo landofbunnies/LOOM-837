@@ -390,7 +390,10 @@ void synth_note_off(synth_t *s, int trk, uint32_t tag);
 void synth_all_off(synth_t *s, int trk);            /* -1: every track (panic) */
 void synth_cut(synth_t *s);                         /* every voice silent at once, its state cleared (the engine's
                                                      * recovery from a NaN in the mix) */
-void synth_bend(synth_t *s, int trk, int cents);    /* performance bend (the bend component, MIDI) */
+void synth_bend(synth_t *s, int trk, int cents);
+#if BOARD_SMK37
+extern uint8_t synth_ins_off[NTRK];               /* the playing pattern's inserts off (engine.c) */
+#endif    /* performance bend (the bend component, MIDI) */
 perf_t *synth_perf(synth_t *s, int trk);            /* the track's performance state (write from the interrupt) */
 #ifndef LOCK_NONE
 #define LOCK_NONE 0xFFu               /* seq/pattern.h's: no lock */
