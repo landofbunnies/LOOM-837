@@ -79,6 +79,325 @@ index dbde57b..7bab5c5 100644
  #endif
  
  #endif
+diff --git a/device/lcd.c b/device/lcd.c
+index d7aeb9d..4a36820 100644
+--- a/device/lcd.c
++++ b/device/lcd.c
+@@ -7,8 +7,12 @@
+  * a write to its source buffer (lcd_sync), waits for it, so the main loop works
+  * while the last strip of a frame goes out. */
+ /* pins and SPI1: hal/fm1_lcd_hw.h */
++#if BOARD_SMK37 && !defined LCD_BAUD
++#define LCD_BAUD 4u                /* the SMK-37 (SPI1 group A, PB6 / PB7): 12 MHz, the rate measured on a unit
++                                    * (fm1-to-smk37 docs/01-hardware.md 3); faster to be tried on the device */
++#endif
+ #ifndef LCD_BAUD
+-#define LCD_BAUD 0u                /* lsb/(BAUD+1): 0 = 60 MHz (~44 MHz effective, measured). Felucca's
++#define LCD_BAUD 0u               /* lsb/(BAUD+1): 0 = 60 MHz (~44 MHz effective, measured). Felucca's
+                                     * 4 (12 MHz) took 23 ms for a 240x72 strip, longer than the panel's
+                                     * 16.7 ms refresh: tearing. ST7789: <= ~62 MHz. The FM-1 has no TE
+                                     * line; the panel's scanline can be read (RDSCL on the data wire), but
+@@ -135,7 +139,19 @@ static const uint8_t LCD_SEQ[] = {
+     0x36, 1, 0x00,               /* MADCTL: top-left origin, RGB order */
+     0x21, 0,                     /* INVON: IPS panel */
+     0x13, 0,                     /* NORON */
+-#if FM1B_LCD_PANEL
++#if BOARD_SMK37
++    /* the SMK-37's panel, as the stock firmware sets it up (fm1-to-smk37 docs/01-hardware.md 3) */
++    0xB2, 5, 0x0C, 0x0C, 0x00, 0x33, 0x33,   /* PORCTRL */
++    0xB7, 1, 0x35,                           /* GCTRL */
++    0xBB, 1, 0x32,                           /* VCOMS */
++    0xC2, 1, 0x01,                           /* VDVVRHEN */
++    0xC3, 1, 0x15,                           /* VRHS */
++    0xC4, 1, 0x20,                           /* VDVS */
++    0xC6, 1, 0x0F,                           /* FRCTRL2: 60 Hz */
++    0xD0, 2, 0xA4, 0xA1,                     /* PWCTRL1 */
++    0xE0, 14, 0xD0, 0x08, 0x0E, 0x09, 0x09, 0x05, 0x31, 0x33, 0x48, 0x17, 0x14, 0x15, 0x31, 0x34,   /* PVGAMCTRL */
++    0xE1, 14, 0xD0, 0x08, 0x0E, 0x09, 0x09, 0x05, 0x31, 0x33, 0x48, 0x17, 0x14, 0x15, 0x31, 0x34,   /* NVGAMCTRL */
++#elif FM1B_LCD_PANEL
+     /* The M-VAVE FM-1 panel's own setup (fm1.toml lcd_panel = true), the ST7789V datasheet's registers at the values the
+      * panel is driven with: without them VCOMS stays at the reset value 0x20 (the panel wants 0x18), GCTRL 0x35 (0x56),
+      * VRHS 0x0B (0x1F) and the gamma at its default (a VCOM off the panel's value shows as flicker). */
+@@ -173,3 +189,47 @@ static void lcd_init(void)
+     lcd_fill(0, 0, 240, 240, 0);
+     lcd_cmd(0x29);
+ }
++
++#if BOARD_SMK37
++/* The SMK-37's 16 RGB pads: WS2812-class LEDs on SPI1 group B (PC10), one SPI byte an LED bit (0xF0 a 1, 0xC0 a 0,
++ * MSB first, GRB), 300 us of reset first, the line low after the pin switch (the stock firmware's 43 us are too short for
++ * newer parts: a glitch at the switch then counts as a bit and shifts the chain; genkigenki's finding). The frame goes out
++ * between LCD transfers (the panel deselected), ~0.8 ms, from the main loop after a frame, only when a colour
++ * changed (plat_pad_rgb). After genkigenki's SMK-37 layer for Felucca (firmware/src/lcd.c) */
++#define PADLED_N 16u
++#define PADLED_RESET_US 300u            /* the line low before a frame */
++#define padled_buf ((uint8_t *)lcd_fillbuf)  /* (the fills' buffer, idle once lcd_sync has run: 384 of its 480 B) */
++_Static_assert(PADLED_N * 24u <= sizeof lcd_fillbuf, "the pad LEDs' frame fits the fill buffer");
++static uint32_t padled_grb[PADLED_N];
++static uint8_t padled_dirty = 1;
++/* hardware pad (0..7 the top row, 8..15 the bottom, left to right) -> its place in the chain (stock table) */
++static const uint8_t PADLED_SLOT[PADLED_N] = {0, 15, 14, 13, 12, 11, 10, 9, 1, 2, 3, 4, 5, 6, 7, 8};
++
++static void padled_set(uint32_t pad, uint32_t rgb)
++{
++    uint32_t c = (rgb >> 8 & 0xFFu) << 16 | (rgb >> 16 & 0xFFu) << 8 | (rgb & 0xFFu);   /* RGB -> GRB */
++    if (pad < PADLED_N && padled_grb[pad] != c) {
++        padled_grb[pad] = c;
++        padled_dirty = 1;
++    }
++}
++
++static void padled_flush(void)
++{
++    uint32_t p, i;
++    if (!padled_dirty)
++        return;
++    padled_dirty = 0;
++    lcd_sync();                                 /* (the fill buffer is free from here) */
++    for (p = 0; p < PADLED_N; p++) {
++        uint8_t *o = padled_buf + PADLED_SLOT[p] * 24u;
++        for (i = 0; i < 24u; i++)
++            o[i] = (padled_grb[p] >> (23u - i)) & 1u ? 0xF0u : 0xC0u;
++    }
++    fm1_padled_begin();
++    fm1_delay_us(PADLED_RESET_US);
++    fm1_padled_send(padled_buf, PADLED_N * 24u);
++    fm1_lcd_wait();
++    fm1_padled_done();
++}
++#endif
+diff --git a/device/main_fm1.c b/device/main_fm1.c
+index a4155ad..05cf5b2 100644
+--- a/device/main_fm1.c
++++ b/device/main_fm1.c
+@@ -1491,6 +1491,10 @@ static void fm1_main(void)
+     fm1b_dbg.max_us = 0;
+     fm1_input_init();
+     fm1_adc_init();
++#if BOARD_SMK37
++    if (flash_ok)                                   /* the unit's own key and pad curves (USRTRIM, read only) */
++        smk_trim_load((const uint8_t *)FL_XIP(SMK_TRIM_FLASH));
++#endif
+     panel_init();
+     led_pos_init();
+ #if FM1B_CPU2
+@@ -1518,7 +1522,11 @@ static void fm1_main(void)
+     fm1_guard_lock_top();
+     fm1_irq_enable_all();
+     fm1_delay_ms(30);
++#if BOARD_SMK37
++    if ((fm1_in.buttons & FM1_OCT_BOTH) == FM1_OCT_BOTH)
++#else
+     if ((fm1_in.buttons & 3u) == 3u)
++#endif
+         panel_setup();                              /* OCT- + OCT+ held at power-on */
+     if (fm1_in.buttons & (1u << panel.btn[B_REC]))
+         enter_uboot("UPDATE MODE (REC)");           /* REC held at power-on: the chip's update mode, the same key as
+@@ -1668,6 +1676,9 @@ static void fm1_main(void)
+             fm1b_dbg.ui_frames++;
+             fm1b_dbg.stage = 5;
+             app_frame();
++#if BOARD_SMK37
++            padled_flush();                         /* the pads' colours, when one changed (lcd.c) */
++#endif
+         } else {
+             fm1b_dbg.stage = 6;
+             app_input_only();
+diff --git a/device/panel.c b/device/panel.c
+index 81894ea..169d7c0 100644
+--- a/device/panel.c
++++ b/device/panel.c
+@@ -4,11 +4,26 @@
+ /* Physical panel: which matrix button / encoder carries which printed label (plat.h's
+  * B_* / EN_*). HARDWARE CALIBRATION (hold OCT- and OCT+ while powering on) asks for each
+  * label in turn; the table is kept in flash (OBJ_PANEL) and in .noinit. */
++#if BOARD_SMK37
++/* the M-Vave SMK-37: its printed names (plat.h B_*), its 18 buttons and K2..K8 (K1 is MASTER, never taught) */
++static const char *const B_NAME[NB] = {"FX", "SCALE", "CHORD", "NOTE REPEAT", "PARA", "GLOBE", "PATCH", "BT",
++                                        "ARP", "SEQ", "SEQ PLAY", "SEQ REC", "OCTAVE-", "OCTAVE+",
++                                        "KNOB BANK", "FADER BANK", "<", ">"};
++static const char *const E_NAME[NE] = {"K2", "K3", "K4", "K5", "K6", "K7", "K8"};
++#define PANEL_MAGIC 0x37534B4Du          /* "MKS7": the SMK-37's own map (never an FM-1's) */
++#define PANEL_NBTN 18u
++#define PANEL_NENC 8u
++#define PANEL_ENC_USED (1u << SMK_ENC_MASTER)
++#else
+ static const char *const B_NAME[NB] = {"FX", "SEL", "ENV", "LFO", "EDIT", "GLO", "HOME", "SAVE",
+                                         "ARP", "SEQ", "PLAY", "REC", "OCT-", "OCT+"};
+ static const char *const E_NAME[NE] = {"SELECT", "ALGORITHM", "PRESETS", "KNOB 1", "KNOB 2",
+                                         "KNOB 3", "KNOB 4"};
+ #define PANEL_MAGIC 0x50414E35u          /* "PAN5": Felucca's layout, so its calibration stays valid */
++#define PANEL_NBTN 14u
++#define PANEL_NENC 7u
++#define PANEL_ENC_USED 0u
++#endif
+ 
+ typedef struct {
+     uint32_t magic;
+@@ -18,20 +33,31 @@ typedef struct {
+ } panel_t;
+ panel_t panel __attribute__((section(".noinit")));
+ 
++#if BOARD_SMK37
++static const panel_t PANEL_DEFAULT = {   /* (felucca-bsp boards/smk37/fm1_input.h SMK_BTN_*; encoders K1..K8 = 0..7) */
++    PANEL_MAGIC,
++    {SMK_BTN_FX, SMK_BTN_SCALE, SMK_BTN_CHORD, SMK_BTN_NOTE_REPEAT, SMK_BTN_PARA, SMK_BTN_GLOBE, SMK_BTN_PATCH,
++     SMK_BTN_BT, SMK_BTN_ARP, SMK_BTN_SEQ, SMK_BTN_PLAY, SMK_BTN_REC, SMK_BTN_OCT_DOWN, SMK_BTN_OCT_UP,
++     SMK_BTN_KNOB_BANK, SMK_BTN_FADER_BANK, SMK_BTN_LEFT, SMK_BTN_RIGHT},
++    {1, 2, 3, 4, 5, 6, 7},
++    {1, 1, 1, 1, 1, 1, 1},
++};
++#else
+ static const panel_t PANEL_DEFAULT = {
+     PANEL_MAGIC,
+     {2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 0, 1},
+     {0, 1, 6, 2, 3, 4, 5},
+     {1, 1, 1, 1, 1, 1, 1},
+ };
++#endif
+ 
+ static int panel_valid(const panel_t *p)
+ {
+     uint32_t i, ok = p->magic == PANEL_MAGIC;
+     for (i = 0; ok && i < NB; i++)
+-        ok = p->btn[i] < 14u;
++        ok = p->btn[i] < PANEL_NBTN;
+     for (i = 0; ok && i < NE; i++)
+-        ok = p->enc[i] < 7u && (p->dir[i] == 1 || p->dir[i] == -1);
++        ok = p->enc[i] < PANEL_NENC && (p->dir[i] == 1 || p->dir[i] == -1);
+     return (int)ok;
+ }
+ 
+@@ -69,29 +95,29 @@ static void panel_setup(void)
+             if (fm1_ms - t0 > SETUP_IDLE_MS)
+                 goto timeout;
+         }
+-        for (id = 0; id < 14u; id++)
++        for (id = 0; id < PANEL_NBTN; id++)
+             if (((p & ~used) >> id) & 1u)
+                 break;
+         panel.btn[i] = (uint8_t)id;
+         used |= 1u << id;
+     }
+-    used = 0;
++    used = PANEL_ENC_USED;
+     for (i = 0; i < NE; i++) {
+         uint32_t e;
+         int32_t st = 0;
+         sys_box(0, 80, 240, SYS_S, "TURN RIGHT", C_GRAY, 1);
+         sys_box(0, 100, 240, SYS_BIG, E_NAME[i], C_WHITE, 1);
+-        for (e = 0; e < 7u; e++)
++        for (e = 0; e < PANEL_NENC; e++)
+             fm1_enc_take(e);
+         t0 = fm1_ms;
+         for (;;) {
+             fm1_wdt_feed();
+             if (fm1_ms - t0 > SETUP_IDLE_MS)
+                 goto timeout;
+-            for (e = 0; e < 7u; e++)
++            for (e = 0; e < PANEL_NENC; e++)
+                 if (!((used >> e) & 1u) && (st = fm1_enc_take(e)) != 0)
+                     break;
+-            if (e < 7u)
++            if (e < PANEL_NENC)
+                 break;
+         }
+         panel.enc[i] = (uint8_t)e;
+diff --git a/device/plat_fm1.c b/device/plat_fm1.c
+index f8682b7..554020b 100644
+--- a/device/plat_fm1.c
++++ b/device/plat_fm1.c
+@@ -82,6 +82,63 @@ int plat_battery_charging(void) { return supply_st; }
+ int plat_headphones(void) { return -1; }  /* (fm1.toml headphones = true reads it) */
+ #endif
+ 
++#if BOARD_SMK37
++/* The M-Vave SMK-37's lights (felucca-bsp boards/smk37/fm1_input.h): 19 button LEDs, on or off (no glow: a dim one
++ * stays dark), SEQ PLAY green and, while recording, red; no key LEDs. The 16 RGB pads (device/lcd.c padled_*): the
++ * app's colours once it sets one (plat_pad_rgb); until then the white keys' lights, in white (pad p = white key p:
++ * the FM-1's step and tile keys), the dim ones faint */
++static uint8_t pad_app;                             /* the app has set a pad colour: the white keys no longer shown */
++static void led_pos_init(void) {}
++#ifdef APP_DIM_LEVELS
++void plat_dim_ns(uint32_t ns) { (void)ns; }
++#endif
++static void smk_white_pads(uint32_t keys, uint32_t dim_keys)
++{
++    static const uint8_t W[16] = PLAT_WHITE_KEYS;
++    uint32_t p;
++    if (pad_app)
++        return;
++    for (p = 0; p < 16u; p++)
++        padled_set(p, (keys >> W[p]) & 1u ? 0x606060u : (dim_keys >> W[p]) & 1u ? 0x080808u : 0u);
++}
++void plat_lights(uint32_t buttons, uint32_t keys, uint32_t dim_buttons, uint32_t dim_keys, int glow)
++{
++    uint8_t nl[SMK_NLED] = {0};
++    uint32_t i;
++    for (i = 0; i < NB; i++)
++        if (i != B_PLAY && (buttons >> i) & 1u)
++            nl[panel.btn[i]] = 1;
++    if (buttons & LED_PLAY_GREEN)
++        nl[SMK_BTN_PLAY] = 1;                       /* SEQ PLAY's own LED is its green */
++    if (buttons & (1u << B_PLAY))
++        nl[SMK_LED_PLAY_RED] = 1;
++    for (i = 0; i < SMK_NLED; i++)
++        fm1_led[i] = nl[i];
++    smk_white_pads(keys, glow > 0 ? dim_keys : 0u);
++    (void)dim_buttons;
++}
++void plat_lights_mid(uint32_t buttons, uint32_t keys) { (void)buttons; (void)keys; }
++
++uint32_t plat_keys_outer(void)
++{
++    uint64_t k = fm1_in.keys;
++    return (uint32_t)(k & 0x1Fu) | (uint32_t)((k >> 32) & 0x1Fu) << 5;   /* keys 0..4, 32..36 */
++}
++int plat_key_vel(int key) { return key >= 0 && key < (int)FM1_NKEY ? fm1_in.key_vel[key] : 0; }
++uint32_t plat_pads(void) { return fm1_in.pads; }
++uint32_t plat_pad_hits(void) { return smk_pad_edges(); }
++int plat_pad_vel(int pad) { return pad >= 0 && pad < (int)SMK_NPAD ? fm1_in.pad_vel[pad] : 0; }
++int plat_pad_pressure(int pad) { return pad >= 0 && pad < (int)SMK_NPAD ? fm1_in.pad_press[pad] : 0; }
++void plat_pad_rgb(int pad, uint32_t rgb)
++{
++    pad_app = 1;
++    if (pad >= 0 && pad < (int)SMK_NPAD)
++        padled_set((uint32_t)pad, rgb);
++}
++int plat_fader(int f) { return f >= 0 && f < 4 ? fm1_in.fader[f] : 0; }
++int plat_wheel_pitch(void) { return smk_wheel_pitch(); }
++int plat_wheel_mod(void) { return smk_wheel_mod(); }
++#else
+ /* LEDs: the picture is built off-line and copied one byte per column (Felucca: clearing
+  * and relighting would let the 10 kHz scan catch the dark gap and flicker) */
+ static uint8_t led_pos[FM1_NKEY];
+@@ -174,6 +231,7 @@ void plat_lights_mid(uint32_t buttons, uint32_t keys)   /* felucca-bsp's steady
+         fm1_led_mid[c] = (uint8_t)(ml[c] & ~fm1_led[c]);
+     mirror_mid(buttons & ((1u << NB) - 1u), keys);
+ }
++#endif /* BOARD_SMK37 */
+ static uint8_t glow_on = 1, play_red;
+ void plat_glow(int on) { glow_on = (uint8_t)(on != 0); }
+ void plat_play_red(int red) { play_red = (uint8_t)(red != 0); }
+@@ -468,6 +526,10 @@ const char *plat_usb_host_name(void) { return ""; }
+ 
+ /* the keys' velocity and pressure (APP_KEY_SENSE): felucca-bsp's analog rows, as fm1-ctl and fm1-monk read them (the
+  * converter's clock, a held key driven, the top row probed). Off, the converter is the main loop's (MASTER). */
++#if BOARD_SMK37   /* (the SMK-37's keys have their velocity from the scan itself: plat_key_vel) */
++void plat_sense(int on) { (void)on; }
++uint32_t plat_analog_mask(void) { return 0; }
++#else
+ void plat_sense(int on)
+ {
+     if (!on) {
+@@ -492,6 +554,7 @@ uint32_t plat_analog_mask(void)
+                 m |= 1u << (FM1_KEYMAP[r][c] - 14);
+     return m;
+ }
++#endif
+ 
+ #if FM1B_WIFI || FM1B_BLE || defined(FELUCCA_USB_SERIAL_FN)
+ const uint8_t *plat_chip_uid(void) { return flash_ok ? flash_uid : 0; }
 diff --git a/device/res.c b/device/res.c
 index 1a11098..38e7772 100644
 --- a/device/res.c
@@ -97,11 +416,74 @@ index 1a11098..38e7772 100644
  #ifdef APP_STORE_POOL
  _Static_assert(APP_RES_BASE >= APP_STORE_POOL_BASE + APP_STORE_POOL_N * ST_SECTOR ||
                 APP_RES_BASE + APP_RES_SECTORS * ST_SECTOR <= APP_STORE_POOL_BASE, "the region is not the store's pool");
+diff --git a/device/unity.c b/device/unity.c
+index 35798b5..21cfe7f 100644
+--- a/device/unity.c
++++ b/device/unity.c
+@@ -233,6 +233,16 @@ static volatile uint32_t fm1_ms;  /* milliseconds since boot (TIMER4-based, TIME
+ #endif
+ #include "usb.c"
+ #include "console.c"              /* the USB serial console's bytes for the app (plat_console_*, FM1B_CDC) */
++#if BOARD_SMK37
++/* the M-Vave SMK-37: no TRS MIDI in (the FM-1's PH8 is a key-matrix row there), no headphone switch (PB5 is the
++ * LCD's D/C), no SD card (SPI1's group B carries the pad LEDs) */
++#ifndef FM1B_TRS
++#define FM1B_TRS 0
++#endif
++#if FM1B_TRS || FM1B_HEADPHONES || FM1B_SD
++#error "the SMK-37 has no TRS MIDI in, headphone switch or SD card (FM1B_TRS, FM1B_HEADPHONES, FM1B_SD)"
++#endif
++#endif
+ #ifndef FM1B_TRS
+ #define FM1B_TRS 1
+ #endif
 diff --git a/include/plat.h b/include/plat.h
-index 0dc0b1f..9e53d46 100644
+index 0dc0b1f..8a0bbd4 100644
 --- a/include/plat.h
 +++ b/include/plat.h
-@@ -596,6 +596,23 @@ void plat_log(const char *line);
+@@ -53,8 +53,16 @@ static inline __attribute__((always_inline)) void *plat_far_ptr(void *fn)
+ 
+ /* panel controls, by printed label (Felucca's panel.c map turns these into matrix ids; Felucca
+  * calls the second button SCL, the panel prints SEL) */
++#if BOARD_SMK37
++/* the M-Vave SMK-37: the FM-1's 14 jobs on its buttons (printed: FX, SCALE = SEL, CHORD = ENV, NOTE REPEAT = LFO,
++ * PARA = EDIT, GLOBE = GLO, PATCH = HOME, BT = SAVE, ARP, SEQ, SEQ PLAY = PLAY, SEQ REC = REC, OCTAVE-/+), and its four
++ * own: KNOB BANK, FADER BANK, < and > */
++enum { B_FX, B_SEL, B_ENV, B_LFO, B_EDIT, B_GLO, B_HOME, B_SAVE, B_ARP, B_SEQ, B_PLAY, B_REC,
++       B_OCTDN, B_OCTUP, B_KNOBBANK, B_FADERBANK, B_PREV, B_NEXT, NB };
++#else
+ enum { B_FX, B_SEL, B_ENV, B_LFO, B_EDIT, B_GLO, B_HOME, B_SAVE, B_ARP, B_SEQ, B_PLAY, B_REC,
+        B_OCTDN, B_OCTUP, NB };
++#endif
+ enum { EN_SELECT, EN_ALGO, EN_PRESET, EN_K1, EN_K2, EN_K3, EN_K4, NE };
+ 
+ #define NKEYS 27                       /* F3 .. G5 */
+@@ -106,6 +114,24 @@ void plat_leds(uint32_t buttons, uint32_t keys);
+ void plat_glow(int on);
+ void plat_play_red(int red);
+ 
++#if BOARD_SMK37
++/* The M-Vave SMK-37's controls beyond the FM-1's (K1 is MASTER: plat_master; K2..K8 are EN_SELECT .. EN_K4).
++ * The keys: plat_keys() stays the middle 27 (F3..G5); the outer ten, and every key's velocity, here.
++ * Its key LEDs: none (plat_lights' keys argument lights nothing); the 16 pads have RGB LEDs instead */
++#define SMK_NOUTER 10                  /* C3 C#3 D3 D#3 E3 (bits 0..4), G#5 A5 A#5 B5 C6 (bits 5..9) */
++#define SMK_NPADS 16                   /* pad 0..7 the top row, 8..15 the bottom, left to right */
++uint32_t plat_keys_outer(void);        /* held: bit i = outer key i */
++int plat_key_vel(int key);             /* 1..127, the last press of keybed key 0 (C3) .. 36 (C6); F3 is 5 */
++uint32_t plat_pads(void);              /* held: bit p = pad p */
++uint32_t plat_pad_hits(void);          /* pads hit since the last call */
++int plat_pad_vel(int pad);             /* 1..127, the pad's last hit */
++int plat_pad_pressure(int pad);        /* 0..127 while held */
++void plat_pad_rgb(int pad, uint32_t rgb);   /* 0xRRGGBB (sent after the frame, when one changed) */
++int plat_fader(int f);                 /* FADER 1..4 (f 0..3): 0 (down) .. 127 */
++int plat_wheel_pitch(void);            /* -8192 .. 8191, 0 at rest */
++int plat_wheel_mod(void);              /* 0 .. 127 */
++#endif
++
+ /* MIDI: 4-byte USB-MIDI event packets (byte 0 = cable / CIN, then status, data 1, data 2). In from USB, the TRS jack
+  * (in only: the FM-1 has no MIDI out jack) and Bluetooth (FM1B_BLE); out to USB and Bluetooth. Bluetooth has two
+  * links with FM1B_BLE_CENTRAL (below), the computer's and the device's: both come in on PORT_BLE, TO_BLE goes to
+@@ -596,6 +622,23 @@ void plat_log(const char *line);
  #ifndef FM1B_APP_END
  #define FM1B_APP_END 0x93000u
  #endif
@@ -125,7 +507,7 @@ index 0dc0b1f..9e53d46 100644
  #define PLAT_DATA_LO (FM1B_APP_END > 0x97000u ? FM1B_APP_END : 0x97000u)
  #define PLAT_DATA_HI 0xE0000u
  #define PLAT_XDATA0_LO (FM1B_APP_END < 0x97000u ? FM1B_APP_END : 0x97000u)
-@@ -604,6 +621,8 @@ void plat_log(const char *line);
+@@ -604,6 +647,8 @@ void plat_log(const char *line);
  #define PLAT_XDATA1_HI 0xFC000u
  #define PLAT_XDATA2_LO 0xFC000u
  #define PLAT_XDATA2_HI 0xFF000u
@@ -135,7 +517,7 @@ index 0dc0b1f..9e53d46 100644
  #define PLAT_DATA_OK(off, n) (plat_in((off), (n), PLAT_DATA_LO, PLAT_DATA_HI) || \
                                plat_in((off), (n), PLAT_XDATA0_LO, PLAT_XDATA0_HI) || \
 diff --git a/tools/build.py b/tools/build.py
-index c05da15..8394881 100755
+index c05da15..950010a 100755
 --- a/tools/build.py
 +++ b/tools/build.py
 @@ -420,6 +420,24 @@ SDK_SHA256 = {
@@ -213,7 +595,19 @@ index c05da15..8394881 100755
                                   *(APP / d for d in CONF.get("include", []) + CONF.get("device_include", [])))]
      if BLE and OWN:                               # the own stack: its units in the unity build (device/bt_own.c)
          flags += ["-DFM1B_BLE=1", "-DFM1B_BLE_OWN=1", *inc(SRC / "bt" / "ble", SRC / "bt" / "br")]
-@@ -1720,7 +1746,7 @@ def mmio_check():
+@@ -1294,7 +1320,10 @@ def build_app():
+     flags.append(f'-DFELUCCA_ID="{PRODUCT}"')
+     for key, macro in (("usb_manufacturer", "FELUCCA_USB_MANUFACTURER"), ("usb_product", "FELUCCA_USB_PRODUCT")):
+         if CONF.get(key):
+-            flags.append(f'-D{macro}="{CONF[key]}"')
++            v = CONF[key]
++            if BOARD == "smk37" and key == "usb_product":   # (the SMK-37: its model's name, "LOOM-8 SMK-37 Elite")
++                v = v.replace("FM-1", SMK_MODELS[MODEL]) if "FM-1" in v else f"{v} {SMK_MODELS[MODEL]}"
++            flags.append(f'-D{macro}="{v}"')
+     if CONF.get("usb_serial"):                    # a serial number from the chip's ID (device/plat_fm1.c)
+         flags.append("-DFELUCCA_USB_SERIAL_FN=fm1_usb_serial")
+     if CONF.get("usb_name_fn"):                   # the product name asked of the app at run time (felucca-bsp chip/usb.c)
+@@ -1720,7 +1749,7 @@ def mmio_check():
          s = re.sub(r"/\*.*?\*/", lambda m: "\n" * m.group(0).count("\n"), s, flags=re.S)
          return re.sub(r"//[^\n]*", "", s)
      defs = {}
@@ -222,7 +616,7 @@ index c05da15..8394881 100755
          for m in re.finditer(r"^#define\s+(\w+)(?:\([^)]*\))?\s+(.*)$", strip(h.read_text()), re.M):
              defs[m.group(1)] = m.group(2)
      regs = {n for n, b in defs.items() if re.search(r"\bvolatile\b", b)}
-@@ -1733,7 +1759,7 @@ def mmio_check():
+@@ -1733,7 +1762,7 @@ def mmio_check():
      skip = CONF.get("mmio_skip", [])
      files = [*(SRC / "device").glob("*.[ch]"), *(SRC / "include").glob("*.h"), *(SRC / "lib").glob("*.[ch]"),
               *((SRC / "wifi").glob("*.[ch]") if WIFI_OWN else []), *((SRC / "link").glob("*.[ch]") if LINK else []),
@@ -231,7 +625,7 @@ index c05da15..8394881 100755
                 and not any(str(f.relative_to(APP)).startswith(v) for v in CONF.get("vendored", []))]]
      for f in sorted(files):
          for no, ln in enumerate(strip(f.read_text()).splitlines(), 1):
-@@ -1800,11 +1826,14 @@ def web_objects(base_flags, out):
+@@ -1800,11 +1829,14 @@ def web_objects(base_flags, out):
  def build_id():
      """this build's sources (the app's, fm1-base's, felucca-bsp's chip/) and version, hashed: the second core's bar
      (fm1_cpu1_bar_build) is lifted for a new build, and each crash record in the flash history names the build that
@@ -248,7 +642,7 @@ index c05da15..8394881 100755
                  h.update(str(f.relative_to(d)).encode())
                  h.update(f.read_bytes())
      return int.from_bytes(h.digest()[:4], "little")
-@@ -2246,8 +2275,13 @@ def build_rfm1():
+@@ -2246,8 +2278,13 @@ def build_rfm1():
  
  def main():
      global PRODUCT, VERSION, RELEASE, APP, OUT, GEN, LDR, ROOT, CONF, NAME, BLE, OWN, WIFI, WIFI_OWN, LINK, WIFI_AP, CPU2, STEM, OPEN
@@ -262,7 +656,7 @@ index c05da15..8394881 100755
      ap.add_argument("--release", metavar="X.Y[.Z]", help="release build: identity id_prefix + XXYYZZ, version string X.Y[.Z]")
      ap.add_argument("--no-ble", action="store_true", help="without Bluetooth (fm1.toml ble = true): NAME-usb.fwsc")
      ap.add_argument("--sdk", type=Path, help="JieLi AC79 SDK checkout (default: $AC79_SDK)")
-@@ -2255,6 +2289,13 @@ def main():
+@@ -2255,6 +2292,13 @@ def main():
      ap.add_argument("--web", action="store_true", help="build the browser emulator instead of the firmware")
      ap.add_argument("--rfm1", action="store_true", help="build an .rfm1 (host apps) instead of the firmware")
      a = ap.parse_args()
@@ -276,7 +670,7 @@ index c05da15..8394881 100755
      APP = a.app.resolve()
      CONF = read_conf(APP / "fm1.toml")
      if CONF.get("conf_gen"):                      # the app's script (cwd APP_DIR) prints fm1.toml lines over the file's own
-@@ -2302,11 +2343,16 @@ def main():
+@@ -2302,11 +2346,16 @@ def main():
          raise SystemExit("fm1.toml: ble and wifi together are not supported yet (one radio a build; --no-ble for WiFi)")
      STEM = NAME + ("-usb" if CONF.get("ble") and not BLE else "")
      OUT = APP / "build"
@@ -293,7 +687,7 @@ index c05da15..8394881 100755
      PRODUCT = prefix + "00"
      name = STEM + ".fwsc"
      if a.release:
-@@ -2316,6 +2362,10 @@ def main():
+@@ -2316,6 +2365,10 @@ def main():
          if not m:
              raise SystemExit(f"--release {a.release}: use X.Y[.Z][-suffix], up to two digits each")
          PRODUCT = prefix + "%02d%02d%02d" % (int(m[1]), int(m[2]), int(m[3] or 0))
@@ -304,7 +698,7 @@ index c05da15..8394881 100755
          VERSION = a.release.upper()
          RELEASE = a.release
          name = f"{STEM}-{a.release}.fwsc"
-@@ -2327,7 +2377,7 @@ def main():
+@@ -2327,7 +2380,7 @@ def main():
      have = firmware_json.parts(CONF, BLE, OWN, WIFI or WIFI_OWN, CPU2, touch, words)   # WiFi: either stack
      fw_json = firmware_json.dumps(firmware_json.make(CONF, NAME, firmware_json.display_name(CONF, APP), have,
                                                       app_dir=APP))
@@ -313,7 +707,7 @@ index c05da15..8394881 100755
          firmware_json.write(f, fw_json)        # (docs/FIRMWARE-JSON.md; a file already so is left alone)
      if a.host or a.web or a.rfm1:
          generate()
-@@ -2389,7 +2439,7 @@ def main():
+@@ -2389,7 +2442,7 @@ def main():
      print(f"loader   {LDR / 'ota.bin'}  {len(ota)} B")
      print(f"package  {OUT / name}  {len(pkg)} B, identity {PRODUCT}")
      print(f"build    {build_id():08X}  (FM1B_BUILD: the build a crash record names, fm1_remote.py crashes)")
@@ -425,3 +819,29 @@ index 7e3cec3..1bb8299 100755
      if a.res and not a.res_base:
          ap.error("--res needs --res-base (app.h APP_RES_BASE)")
      extras = []
+diff --git a/tools/fm1ports.py b/tools/fm1ports.py
+index 3edb8f4..7584513 100644
+--- a/tools/fm1ports.py
++++ b/tools/fm1ports.py
+@@ -19,7 +19,7 @@ import time
+ from collections import namedtuple
+ 
+ # port names taken without asking (any case, part of the name): fm1ports.js PORT_NAMES. Never probe other gear
+-PORT_RE = re.compile(r"fm-?1|felucca|ota|composite|sinco|usb-midi|optimist|sloop|melodee|loom-?8", re.I)   # + the names FM-1 firmwares give their own port
++PORT_RE = re.compile(r"fm-?1|felucca|ota|composite|sinco|usb-midi|optimist|sloop|melodee|loom-?8|smk-?37|mke-?p37", re.I)   # + the names FM-1 firmwares give their own port
+ SR = (0x7D, 0x53, 0x52)
+ HELLO = bytes([*SR, 1, 1])                 # as mido has a SysEx: without F0 and F7
+ TRIES, TIMEOUT = 3, 0.5
+diff --git a/web/fm1ports.js b/web/fm1ports.js
+index 83f3fb4..bfb0381 100644
+--- a/web/fm1ports.js
++++ b/web/fm1ports.js
+@@ -21,7 +21,7 @@
+ // port names asked without being picked (any case, part of the name). "FM1": the Open firmware's "FM1 Community"
+ // The FM-1 firmwares of the family name their own port after themselves (an FM-1 running one shows as that name alone):
+ // "optimist", "sloop", "melodee", "loom-8" / "loom8", as tools/fm1ports.py asks them too.
+-export const PORT_NAMES = ["fm-1", "fm1", "felucca", "ota", "composite", "sinco", "usb-midi", "optimist", "sloop", "melodee", "loom-8", "loom8"];
++export const PORT_NAMES = ["fm-1", "fm1", "felucca", "ota", "composite", "sinco", "usb-midi", "optimist", "sloop", "melodee", "loom-8", "loom8", "smk-37", "smk37", "mke-p37"];   // (+ the M-Vave SMK-37s: "SMK-37 Pro Midi")
+ export function usualName(name, names = PORT_NAMES) {
+   const n = (name || "").toLowerCase();
+   return names.some((p) => n.includes(p));
