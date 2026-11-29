@@ -1259,14 +1259,16 @@ ENV's last two pages, **Mod env 1** and **Mod env 2**, are envelopes you point a
 runs its own, from the note's start, as the amp envelope does. Use them for a wavetable scan on every note, a pitch
 blip at the start of a pluck, an FM index that falls, or a filter that opens slowly on a pad.
 
-The knobs are attack, decay, sustain and amount. Amount is 0 at the middle: turn it right to push the target up, or
+The knobs are attack, decay, release and amount. Release sets how long it takes to fall back once you let go of the
+key; it starts at the same time as decay, so the envelope falls after the note as it does during it. Amount is 0 at the middle: turn it right to push the target up, or
 left to pull it down. At the ends it moves the target through its whole range, or 12 semitones for pitch. Press
 **SEL** for the rest:
 
 - **TARGET** picks the knob it moves: pitch, the engine's four knobs, the engine's second page, knit's osc 2 and Mod
   pages, rayon's Ops depth and feedback, cutoff, resonance, filter envelope, key tracking, pan or low cut. Turn
   **ALGORITHM** to step through the ones the track's engine has.
-- **RELEASE** sets how long it takes to fall back once you let go of the key.
+- **SUSTAIN** sets the level it holds at after the decay while you hold the key. It's 0 at first, so the envelope
+  rises, falls and is done: set it higher for a filter that opens and stays open while you hold a note.
 - **LOOP** runs the attack and decay again and again while you hold the key, for a rhythmic wobble on each note.
 
 The envelope adds to the knob, and to a lock on the step, the way the LFO does. The LFO and both envelopes can move the
@@ -1905,6 +1907,8 @@ the selected instrument track.
 | 75 | decay | - |
 | 5 | glide | - |
 | 1 | LFO amount | - |
+| 76 | LFO speed (on a pump, its source) | - |
+| 94 / 95 | Insert 1 mix / Insert 2 mix | Insert 1 mix / Insert 2 mix |
 | 16-26 | - | mute sound 1-11 (64 and up: muted) |
 | 80-90 | - | pan of sound 1-11 |
 | 102-112 | - | level of sound 1-11 |
@@ -2011,6 +2015,12 @@ aren't saved yet, so they're in the export too. Then pick the project and what t
 16-bit, 44.1 kHz stereo, at the level LOOM-8 sends to USB audio, and it goes on after the music until the reverb
 and the echoes fade out. Every voice sounds in the file, so a busy song can sound fuller than it does on the FM-1.
 
+Press **Export stems** instead for a zip of the same render: the master as master.wav, and each of tracks 1 to 8 in a
+mono WAV of its own, named for its track, engine and sound. All nine files are the same length, so they line up from
+the start. Each track's file is the track dry, at its level and before its pan, with its own filter and inserts.
+Its sends to FX I and FX II, those effects, and the master's EQ, Master FX, filters, compressor and pump are only in
+master.wav. A muted track's file is silent. These are the tracks LOOM-8 sends over USB audio.
+
 ## Page by page
 
 | Button | Page | KNOB 1 | KNOB 2 | KNOB 3 | KNOB 4 | Keys |
@@ -2039,7 +2049,7 @@ and the echoes fade out. Every voice sounds in the file, so a busy song can soun
 | ENV | Envelope | attack | decay | sustain | release | play |
 | ENV, SELECT | Filter | cutoff | reso | env | keytrack | play; PRESETS: the type |
 | ENV, SELECT twice | Filter env (not on acid) | attack | decay | sustain | release | play |
-| ENV, SELECT 3 or 4 times | Mod env 1, Mod env 2 | attack | decay | sustain | amount | play; SEL: TARGET, RELEASE, LOOP |
+| ENV, SELECT 3 or 4 times | Mod env 1, Mod env 2 | attack | decay | release | amount | play; SEL: TARGET, SUSTAIN, LOOP |
 | ENV, drum track | Envelope | the key's attack | hold | decay | lag | black: the key |
 | ENV, drum track, SELECT | Filter | the key's cutoff | reso | env | drive | black: the key; PRESETS: the type |
 | ENV, drum track, SELECT twice | Kit env | lag | attack | random | length | play |

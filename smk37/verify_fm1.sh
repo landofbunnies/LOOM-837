@@ -6,11 +6,13 @@
 set -eu
 HERE=$(cd "$(dirname "$0")/.." && pwd)
 REF=${1:-$HOME/loom8-ref}
-BASE_COMMIT=c9b9712                       # fm1-loom main at the fork (base faa386f, base/bsp fdd709f)
+BASE_COMMIT=b110434                       # fm1-loom main merged in (base 0a31f39, base/bsp 7a9d4da)
 export FM1B_BUILD_ID=5A4B3737
 if [ ! -d "$REF/.git" ]; then
     git clone -q -c core.autocrlf=false "$HERE" "$REF"
 fi
+git -C "$REF" fetch -q "$HERE" '+refs/*:refs/port/*'    # (this tree's commits, upstream's merged ones among them)
+git -C "$REF/base" checkout -q -- . 2>/dev/null || true   # (the last run's build.py line, before the checkout)
 git -C "$REF" -c advice.detachedHead=false checkout -q "$BASE_COMMIT"
 git -C "$REF" submodule update -q --init --recursive
 # the one line the reference needs to take FM1B_BUILD_ID (the same as this tree's base/tools/build.py)

@@ -3,6 +3,7 @@ name = "loom"                  # the build's files: loom.fwsc, loom-X.Y.fwsc, lo
 id_prefix = "FM-1_10"          # package identity: dev FM-1_1000, releases FM-1_10XXYYZZ (every single digit was taken)
 usb_manufacturer = "LOOM-8"
 usb_product = "LOOM-8 FM-1"
+usb_serial = true              # a serial from the chip ID and the USB audio options: Windows sees LOOM-8 as its own device, not one it remembers
 ble = true                     # Bluetooth MIDI with a computer
 ble_stack = "own"              # Optimist's own stack (fm1-base bt/), no JieLi library
 ble_pairing = true
@@ -44,6 +45,7 @@ toolchain = "open"             # the open pi32v2 LLVM (github.com/jvitkauskas/pi
                                # fm1-base build.py): on the FM-1 the techno song 6 % less load than JieLi's and the image
                                # 18 KB smaller (2026-11-26); a soak before a release
 crash_history = true           # (the stacks painted at the start: perf_read.py --stacks reads their room; the crash records kept in flash)
+crash_history_smk37 = false    # the SMK-37 build (fm1-base build.py: KEY_smk37 over KEY): its 2.4 KB of flash for the app slot
 cpu2_stack = 4096              # its job stack (2,816 by default): tulle's grains read a block at a time (2026-11-23: a fault on it)
 # the DSP and the sequencer at -O2, apart (as LOOM-8's own build had them); bench.c: the profiler, empty unless XY_BENCH=1
 o2 = ["dsp/synth.c", "dsp/drumline.c", "dsp/digisophie.c", "dsp/sample.c", "dsp/fx.c", "dsp/efx.c", "dsp/bass303.c", "dsp/d909.c", "dsp/bench.c", "seq/pattern.c", "seq/seq.c"]
