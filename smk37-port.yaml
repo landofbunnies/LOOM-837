@@ -1,0 +1,170 @@
+# smk37-port.yaml: every decision for the LOOM-8 SMK-37 port, in one place.
+# Template: github.com/genkigenki/fm1-to-smk37 (AGENTS.md step 0). Change this file first, then the code.
+
+firmware:
+  name: "LOOM-8"            # unchanged on the SMK-37: same name, logo and boot
+  upstream: "https://github.com/charlesvestal/fm1-loom"
+  base: "c9b9712"           # main at the fork; fm1-base faa386f, felucca-bsp fdd709f
+  family: other             # LOOM-8 is an app on fm1-base (felucca-bsp inside), not a Felucca or SLOOP tree
+  board_layer: by_hand      # docs/01-hardware.md as the datasheet, genkigenki/Felucca smk37 as the model;
+                            # most of it lands in fm1-base / felucca-bsp's board code, behind BOARD_SMK37
+  lost_on_smk:
+    - TRS MIDI IN / MIDI clock in over TRS (PH8 is a keybed matrix row on the SMK)
+    - the stock SMK firmware's settings (cleared at the port's first boot; calibration untouched)
+  priorities:
+    - button names: every screen hint, help card, list and manual line names the SMK's printed button
+    - the sequencer on the pads (steps and tiles)
+    - the mixer on the faders
+    - the three new features (below)
+
+delivery:
+  mode: own                 # the owner's fork; the port itself (without the features) can still be offered upstream
+  pr: ""
+  fork: "landofbunnies/LOOM-837, branch smk37"
+  package: "loom-smk37.fwsc, loom-smk37-elite.fwsc, loom-smk37-mke.fwsc"
+  usb_name: "LOOM-8"        # usb_manufacturer "LOOM-8"; usb_product "LOOM-8 SMK-37" (Pro), "LOOM-8 SMK-37 Elite", "LOOM-8 MKE-P37"
+  data_family: "LOOM8"      # own family; .loom8 backups stay the same format, so projects move between FM-1 and SMK
+  copyright: ""             # OPEN: the name for the new SMK files' headers
+  fm1_build: byte_identical # the FM-1 build stays exactly upstream's: the port AND the features sit behind BOARD_SMK37
+  git: "branch smk37, local commits per stage; never push, tag, merge or open a PR without the owner's OK"
+
+models: [pro, elite, mke]   # Elite is the owner's unit and the only one tested on hardware
+
+keys:
+  middle: fm1               # keys 5..31 (F3..G5) = the FM-1's 27 keys, velocity from the unit's factory curves
+  outer: extend             # synth tracks: more notes
+  outer_drums:              # on the kit track (T1): kit sounds
+    C3: kick
+    C#3: rim
+    D3: snare
+    D#3: clap
+    E3: closed hat
+    G#5: open hat
+    A5: tom
+    A#5: cowbell
+    B5: crash
+    C6: ride               # final list follows the kit's own key order; adjusted at mapping time
+  white_keys: notes         # the white-key jobs (steps, tiles) moved to the pads; the white keys always play
+  black_keys: picks_where_used   # on Mix, kit edit, Bar and Arrange the black keys keep their FM-1 pick jobs
+                            # (tracks, kit key, bars, scene mutes); everywhere else they play notes
+  velocity: factory         # plus a KEY VELOCITY setting in Setup (DYNAMIC, SOFT, HARD, FIXED 64/100/127)
+
+pads:
+  pattern: steps            # everything the FM-1's 16 white keys do as steps or tiles
+  order: reading            # pads 1-8 top row (hardware 0..7), 9-16 bottom (8..15)
+  colours: screen           # LOOM-8's track colours
+  idle: dark
+  playhead: bright
+  velocity: true
+  notes: "steps on Steps; scenes on Arrange/Song; save slots while BT (SAVE) is held; throws on FX's Throws page;
+          every other white-key tile likewise. One conversion function for hits and LEDs."
+
+faders:
+  pattern: banks
+  takeover: soft
+  bank_button: FADER BANK
+  banks:
+    A: [T1 level, T2 level, T3 level, T4 level]
+    B: [T5 level, T6 level, T7 level, T8 level]
+    C: [T1-T4 send FX I]    # bank C: the 4 tracks of the current half (T1-T4, or T5-T8 when the last level bank was B)
+    D: [T1-T4 send FX II]
+  screen: bar               # a short overlay; FADER BANK LED lit when not on A
+
+wheels:
+  pitch:
+    target: bend
+    range: track            # the selected track's own bend range (Play page)
+    applies_to: selected
+  mod:
+    target: vibrato         # or the selected track's LFO amount, whichever fits LOOM-8's mod paths; decided at mapping
+  calibration: auto
+
+rules:
+  no_doubles: true
+  doubles_allowed: []
+
+knobs:
+  layout: fm1
+  K1: master                # the FM-1's MASTER pot, as a virtual pot
+  K2: select                # the FM-1's SELECT
+  K3: algorithm             # the FM-1's ALGORITHM (track)
+  K4: presets               # the FM-1's PRESETS
+  K5: knob 1
+  K6: knob 2
+  K7: knob 3
+  K8: knob 4
+  step: detent
+  on_screen_names: "K1..K8 everywhere: 'turn SELECT' reads 'turn K2', 'KNOB 1' reads 'K5', and so on"
+
+buttons:
+  map: printed              # the kit's standard positions:
+  table:
+    SEQ PLAY: PLAY
+    SEQ REC: REC
+    PATCH: HOME             # Arrange / Song; the shift key; "no" in questions
+    CHORD: ENV              # Envelope, Filter, filter envelope
+    NOTE REPEAT: LFO
+    FX: FX
+    SCALE: SEL              # the page's list; "yes" in questions
+    PARA: EDIT              # Engine
+    ARP: ARP                # Players, Weave
+    SEQ: SEQ                # Steps, Bar
+    GLOBE: GLO              # Mix, FX I/II, master, Setup
+    BT: SAVE
+    OCTAVE-: OCT-
+    OCTAVE+: OCT+
+  names: smk                # NOT the firmware's: every UI string, hint line, help card, screen-reader word and the
+                            # manual's SMK edition use the SMK's printed names (PATCH, CHORD, NOTE REPEAT, SCALE, PARA,
+                            # GLOBE, BT, SEQ PLAY, SEQ REC, OCTAVE-/+, K1..K8). The FM-1 build keeps its own names.
+  extra:
+    KNOB BANK: "K5-K8 switch to the page's next four values where a page has more (LED lit on the second bank)"
+    FADER BANK: "fader bank A, B, C, D"
+    "<": page back (like K2, never tempo)
+    ">": page forward
+
+screen:
+  style: keep               # LOOM-8's UI, with the SMK names in every string
+  rules:
+    - the screen shows what you touch first
+    - same colours and places as the panel
+    - no hidden modes
+
+pedal: none
+
+features:                   # SMK build only (behind BOARD_SMK37)
+  per_pattern_fx:
+    what: "each pattern has an on/off for Insert 1 and Insert 2; the effects and their settings stay per track"
+    ui: "on FX's Insert 1 / Insert 2 page: a per-pattern ON/OFF; the page shows which pattern it applies to"
+    storage: "two bits per pattern in the project; a project from the FM-1 reads them as on"
+  record_player:
+    what: "hold SEQ REC (or SEQ REC + SEQ PLAY) while a player runs: the notes the player plays are overdubbed onto
+           the steps as they pass, as if played on the keys; the player stays on"
+    players: [random, arp, strum]
+  seeds:
+    where: [random player, new project / RANDOMIZE PRESETS]
+    format: "4 digits, 0000-9999; select the SEED field and K5-K8 set one digit each"
+    random_player: "the phrase seed on the Players page (both the pitch and the rhythm stream derive from it); it
+                    shows the live seed, which moves on at a cycle's end when pitch % or rhythm % is above 0"
+    randomize: "RANDOMIZE PRESETS and a new project show the band's seed, and take a typed one"
+
+flash:                      # LOOM-8's FM-1 map crosses the SMK's protected ranges, so it is redesigned
+  fm1_conflicts:
+    - "resources 0xAB000-0xC0FFF: overlaps BTIF 0xC0000 (never write)"
+    - "sample bank 0xC1000-0xDBFFF: starts on USRTRIM 0xC1000, the factory calibration (never write)"
+    - "sample bank 0xE5000-0xFBFFF: inside USR 0xF4000-0xFDFFF (do not write)"
+    - "OBJ_BLE 0xFC000: inside USR"
+  smk_room:
+    app: "0x04000-0x9CFFF (24 KB more than LOOM-8's 0x97000)"
+    store: "0x9D000-0xBAFFF, 120 KB: projects 80 KB, presets 8 KB, BLE, owner tag; ~24 KB spare"
+    staging: "0xBB000-0xBFFFF (the loader's)"
+    data: "0xC2000-0xE9FFF, 160 KB, for the resources (88 KB) and the sample bank"
+  consequence: "the user sample bank shrinks from 200 KB to about 72-110 KB, unless the unlisted range
+                0xEA000-0xF3FFF (40 KB) proves empty on the owner's flash backup and may be used"
+
+open_questions:
+  - "copyright name for the new files' headers"
+  - "record_player: on playback the player still runs, and the arp and strum play a track's steps too, so recorded
+     notes would be arpeggiated again. Options: steps recorded from a player are marked to pass the player
+     unchanged (recommended), or the owner turns the player off after recording"
+  - "flash: after the backup, check whether 0xEA000-0xF3FFF is all 0xFF on the owner's unit; then choose sample
+     room vs. keeping that range untouched"
