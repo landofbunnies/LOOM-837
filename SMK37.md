@@ -29,7 +29,6 @@ Every hint, help card and message on the SMK-37 names the control printed on its
 | BT | SAVE. Held alone (about a second) and let go: Setup's MIDI settings |
 | OCTAVE- / OCTAVE+ | OCT- / OCT+ |
 | < / > | SELECT's step through the pages and lists (never the tempo) |
-| KNOB BANK + FADER BANK | hold KNOB BANK and press FADER BANK: undo; hold FADER BANK and press KNOB BANK: redo (as PATCH + SEQ REC / SEQ PLAY) |
 | KNOB BANK | the page's next page, and back (lit while there). On ARP's pages with the random player, and on SEQ's Steps and Bar: the holds (below) |
 | FADER BANK | the faders' bank: A T1-T4 levels, B T5-T8 levels, C sends to FX I, D sends to FX II (lit when not A) |
 | K1 | MASTER (the header shows a volume bar while it turns) |

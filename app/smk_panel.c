@@ -149,7 +149,6 @@ static void smk_predict(void)
  * random tricks, jumps, ratchets and jitter: each loop rolls the same) or frees them. KNOB BANK held, < and > step back
  * and on through the seeds (or dice) played (the last SMK_NH, newest first), each held as it comes */
 #define SMK_NH 16
-static uint8_t smk_fb_dn, smk_fb_used;
 static void smk_kbank_turn(void);
 static void smk_fbank_turn(void);
 static uint16_t smk_hp[NTRK][SMK_NH], smk_hr[NTRK][SMK_NH], smk_hd[NTRK][SMK_NH];
@@ -273,23 +272,12 @@ static void smk_button_up(int b)
 {
     if (b == B_KNOBBANK && smk_kb_dn) {
         smk_kb_dn = 0;
-        if (!smk_kb_walk) {
-            if (smk_seed_here() || smk_dice_here())
-                smk_seed_hold();
-            else
-                smk_kbank_turn();
-        }
-    }
-    if (b == B_FADERBANK && smk_fb_dn) {
-        smk_fb_dn = 0;
-        if (!smk_fb_used)
-            smk_fbank_turn();
+        if (!smk_kb_walk && (smk_seed_here() || smk_dice_here()))
+            smk_seed_hold();
     }
 }
 
-/* ---- the buttons only the SMK-37 has (ui.c's input: never LOOM-8's own button code). KNOB BANK and FADER BANK act
- * when let go: KNOB BANK held and FADER BANK pressed is undo, FADER BANK held and KNOB BANK pressed redo (ui.c do_undo,
- * PATCH + SEQ REC / SEQ PLAY's) */
+/* ---- the buttons only the SMK-37 has (ui.c's input: never LOOM-8's own button code) */
 static void smk_kbank_turn(void)
 {
     if (smk_kbank && ui.page == smk_kbank_to) {
@@ -318,19 +306,15 @@ static void smk_fbank_turn(void)
 }
 static void smk_button(int b)
 {
-    if ((b == B_FADERBANK && smk_kb_dn) || (b == B_KNOBBANK && smk_fb_dn)) {   /* the two together: undo, redo */
-        if (!ui.ask)
-            do_undo(b == B_KNOBBANK);
-        smk_kb_dn = smk_fb_dn = 1;
-        smk_kb_walk = smk_fb_used = 1;            /* (neither acts when let go) */
-    } else if ((b == B_PREV || b == B_NEXT) && smk_kb_dn && (smk_seed_here() || smk_dice_here())) {
+    if ((b == B_PREV || b == B_NEXT) && smk_kb_dn && (smk_seed_here() || smk_dice_here())) {
         smk_seed_walk(b == B_PREV ? 1 : -1);
-    } else if (b == B_KNOBBANK) {
+    } else if (b == B_KNOBBANK && (smk_seed_here() || smk_dice_here())) {
         smk_kb_dn = 1;                            /* (its tap, on release: smk_button_up) */
         smk_kb_walk = 0;
+    } else if (b == B_KNOBBANK) {
+        smk_kbank_turn();
     } else if (b == B_FADERBANK) {
-        smk_fb_dn = 1;
-        smk_fb_used = 0;
+        smk_fbank_turn();
     } else if (b == B_PREV || b == B_NEXT) {
         smk_sel = (int8_t)(smk_sel + (b == B_NEXT ? 1 : -1));
     }
