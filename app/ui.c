@@ -3181,14 +3181,15 @@ static void presets(int32_t e)
             ui.dsound = (uint8_t)((ui.dsound + d + DL_NSOUND) % DL_NSOUND);
             say("SOUND", DL_SOUND_NAME[ui.dsound]);
 #if BOARD_SMK37
-        } else if (!is_aux(trk))                 /* the SMK-37: K4 the track's sounds (K5 picks the pattern) */
+        } else if (!is_aux(trk))                 /* the SMK-37: K4 the track's sounds (K5 picks the pattern; on BRAIN and
+                                                  * PUNCH, no sounds, K4 rests rather than repeat K5) */
             preset_step(trk, d);
 #else
         } else if ((ui.btn >> B_SEQ & 1u) && !is_aux(trk))   /* SEQ held (the keys a keyboard): the track's sound */
             preset_step(trk, d);
-#endif
         else if (is_seqt(trk))
             pattern_pick(trk, cur_pat(trk) + d);
+#endif
         break;
     case P_MIX:
         track_step(d);

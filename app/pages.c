@@ -2963,8 +2963,9 @@ static void enc_line(char *t)
     if (p == P_MOD)
         e = s_cat(e, *t ? "|ALGO lane, track" : "ALGO lane, track");
     {
-#if BOARD_SMK37                       /* (the SMK-37: K4 on Steps and Bar turns the sounds, K5 picks the pattern: ui.c) */
-#define STEPS_PRESET(trk) (is_aux(trk) ? "pattern" : "sound")
+#if BOARD_SMK37                       /* (the SMK-37: K4 on Steps and Bar turns the sounds, K5 picks the pattern; BRAIN
+                                       * and PUNCH: no K4: ui.c) */
+#define STEPS_PRESET(trk) (is_aux(trk) ? (const char *)0 : "sound")
 #else
 #define STEPS_PRESET(trk) "pattern"
 #endif
