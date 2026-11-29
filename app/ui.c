@@ -1579,6 +1579,8 @@ static void smk_predict(void);
 static int smk_vel(int k);
 static void smk_button(int b);
 static void smk_button_up(int b);
+static void smk_midi_open(void);
+static uint8_t smk_save_long;                    /* BT held alone past CARD_MS: its release opens Setup's MIDI */
 static void smk_hist_reset(void);
 static void smk_after_enc(int32_t *ev);
 static void smk_frame(void);
@@ -2310,7 +2312,8 @@ static void holds(void)
     for (int b = 0; b < NB; b++)
         if (ui.btn == 1u << b && !ui.keys && b != B_HOME && !(ui.btn_used >> b & 1u) &&
 #if BOARD_SMK37
-            b < B_KNOBBANK &&                    /* (KNOB BANK, FADER BANK, < >: no help card) */
+            b < B_KNOBBANK && b != B_SAVE &&     /* (KNOB BANK, FADER BANK, < >: no help card; BT: below) */
+            !(proj.rsv[3] & HELP_OFF) &&         /* (Setup's HELP CARDS off) */
 #endif
             now - ui.btn_t[b] >= CARD_MS) {
             ui.card = (uint8_t)(b + 1);
@@ -2318,6 +2321,15 @@ static void holds(void)
         }
     if (home_held() && now - ui.btn_t[B_HOME] >= CARD_MS)
         ui.btn_used |= 1u << B_HOME;
+#if BOARD_SMK37
+    if (ui.btn == 1u << B_SAVE && !ui.keys && !(ui.btn_used >> B_SAVE & 1u) && now - ui.btn_t[B_SAVE] >= CARD_MS) {
+        ui.btn_used |= 1u << B_SAVE;             /* (BT held alone: no save; let go, Setup's MIDI) */
+        smk_save_long = 1;
+        say("MIDI SETTINGS", "let go of BT");
+    }
+    if (smk_save_long && ui.keys)                /* (a pad while it is held: a preset saved, not the settings) */
+        smk_save_long = 0;
+#endif
     for (int k = 0; k < NKEYS; k++)               /* Mix: a track's key held: solo while held (at the mixer) */
         if ((ui.keys >> k & 1u) && ui.kmode[k] == KM_SOLO && ui.knote[k] < NTRK && !(ui.solo >> ui.knote[k] & 1u) &&
             now - ui.key_t[k] >= STEP_TAP_MS)        /* (more held: more soloed) */
@@ -3544,6 +3556,12 @@ static void list_change_do(int32_t e)
             proj.rsv[3] = (uint8_t)(d > 0 ? proj.rsv[3] & ~MOD_VIEW_OFF : proj.rsv[3] | MOD_VIEW_OFF);
             mark_dirty();
             break;
+#if BOARD_SMK37
+        case A_HELP_CARDS:
+            proj.rsv[3] = (uint8_t)(d > 0 ? proj.rsv[3] & ~HELP_OFF : proj.rsv[3] | HELP_OFF);
+            mark_dirty();
+            break;
+#endif
         case A_CPU:                              /* (saved at once when stopped: the next start reads it, project.c
                                                   * app_cpu_396) */
             if ((d > 0) != ((proj.rsv[3] & CPU_396) != 0)) {
@@ -4961,6 +4979,13 @@ static void input(void)
                 rec_up();
                 continue;
             }
+#if BOARD_SMK37
+            if (i == B_SAVE && smk_save_long) {
+                smk_save_long = 0;
+                smk_midi_open();
+                continue;
+            }
+#endif
             if (hold && !(ui.btn_used & m))
                 button_up((int)i);
         }

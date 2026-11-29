@@ -250,6 +250,22 @@ static void smk_seed_hold(void)                   /* KNOB BANK tapped: the next 
     }
     mark_dirty();
 }
+/* BT held, let go: Setup's list at its MIDI (Bluetooth MIDI first, then USB and MIDI) */
+static void smk_midi_open(void)
+{
+    ui.ask = 0;
+    ui.page = P_SETUP;
+    ui.touched = -1;
+    list_open();
+    if (!lst.open)
+        return;
+    for (int r = 0; r < lst.n; r++)
+        if (lst.row[r].id == A_BT_MIDI && lst.row[r].kind == LK_PICK) {
+            lst.sel = (uint8_t)r;
+            list_scroll(1);
+            break;
+        }
+}
 static void smk_button_up(int b)
 {
     if (b == B_KNOBBANK && smk_kb_dn) {

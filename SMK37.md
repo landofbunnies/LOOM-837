@@ -26,7 +26,7 @@ Every hint, help card and message on the SMK-37 names the control printed on its
 | PARA | EDIT |
 | FX, ARP, SEQ | FX, ARP, SEQ |
 | GLOBE | GLO |
-| BT | SAVE |
+| BT | SAVE. Held alone (about a second) and let go: Setup's MIDI settings |
 | OCTAVE- / OCTAVE+ | OCT- / OCT+ |
 | < / > | SELECT's step through the pages and lists (never the tempo) |
 | KNOB BANK | the page's next page, and back (lit while there). On ARP's pages with the random player, and on SEQ's Steps and Bar: the holds (below) |
@@ -43,7 +43,8 @@ Every hint, help card and message on the SMK-37 names the control printed on its
 | mod wheel | the track's LFO amount up to the top, while it is up |
 
 The wheels do nothing until they are really moved: the pitch wheel learns its centre wherever it rests, so a
-resting wheel never bends a track. KNOB BANK, FADER BANK, < and > have no help card (the FM-1 has no such buttons).
+resting wheel never bends a track. KNOB BANK, FADER BANK, < and > have no help card (the FM-1 has no such buttons). Setup's HELP CARDS (GLOBE, Setup,
+SCALE, in the LOOM-8 section) turns every help card off or on; the setting stays across projects.
 
 Hold OCTAVE- and OCTAVE+ at power-on for the hardware calibration (each button and knob taught by its name).
 
@@ -78,8 +79,8 @@ Hold OCTAVE- and OCTAVE+ at power-on for the hardware calibration (each button a
 - **USB audio.** As on the FM-1, the SMK-37 is a ten-channel audio input at 44.1 kHz: the master on 1 and 2, tracks
   1 to 8 on 3 to 10, each on its own. Setup's USB AUDIO sets the level (the manual's "USB" section).
 - **MIDI.** Over USB and Bluetooth, as on the FM-1: each track on its own channel (T1 on 1 ... T8 on 8), clock,
-  CC in and out, scenes out. The settings are on Setup: press GLOBE, go to Setup with < / > (or K2), and press
-  SCALE for its list (CLOCK, NOTES, CC IN, CC OUT, SCENES OUT, USB AUDIO, Bluetooth MIDI). A track's own MIDI OUT is
+  CC in and out, scenes out. The settings are on Setup: hold BT for about a second and let go, or press GLOBE, go to
+  Setup with < / > (or K2), and press SCALE for its list (CLOCK, NOTES, CC IN, CC OUT, SCENES OUT, USB AUDIO, Bluetooth MIDI). A track's own MIDI OUT is
   in PARA's SCALE list. There is no MIDI in on the TRS jack.
 
 What the SMK-37 cannot do: MIDI in on the TRS jack (its pin is a key-matrix row), the headphone switch and the SD
@@ -108,6 +109,11 @@ is unique to the unit (its key, pad and wheel calibration) and cannot be downloa
 ```
 python3 base/tools/fm1_install.py app/build-smk37-elite/loom-smk37-elite.fwsc
 ```
+
+The installer also writes the resources (`loom-smk37-elite-res.bin` beside the package: the 909 cymbals and the
+large type). Another updater installs only the package: Setup then says "909 cymbals: missing: reinstall", and
+`python3 base/tools/fm1_resources.py app/build-smk37-elite/loom-smk37-elite-res.bin` writes them (Python with
+`pip install mido python-rtmidi`, the keyboard connected by USB and stopped).
 
 The installer checks the keyboard's model against the package's on every path. The first start clears the stock
 firmware's settings (not the calibration).

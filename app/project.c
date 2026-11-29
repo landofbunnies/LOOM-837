@@ -432,6 +432,10 @@ void project_random_sounds(uint32_t seed)
 static struct { uint8_t theme, bits, bits3, lights, clock, notes, usb; } dev;
 void project_device_get(void)
 {
+#if BOARD_SMK37
+#undef DEV_BITS3
+#define DEV_BITS3 (1u | 2u | CPU_396 | 32u)            /* (the SMK-37: and 32, pages.c HELP_OFF) */
+#endif
     dev.theme = proj.rsv[1];
     dev.bits = (uint8_t)(proj.rsv[2] & DEV_BITS);
     dev.bits3 = (uint8_t)(proj.rsv[3] & DEV_BITS3);

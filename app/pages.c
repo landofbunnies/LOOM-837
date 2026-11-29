@@ -67,6 +67,9 @@ static const theme_t *theme = &THEMES[THEME_BW];
                                                         * off by default, old and new projects alike) */
 #define CC_IN_ENDLESS 1u                               /* proj.rsv[3]: CCs in from endless encoders, each a turn
                                                         * (midicc.c cc_delta; absolute by default) */
+#if BOARD_SMK37
+#define HELP_OFF 32u                                   /* proj.rsv[3]: no help cards (Setup's HELP CARDS; a device bit) */
+#endif
 #define MOD_VIEW_OFF 2u                                /* proj.rsv[3]: no MOD VIEW (on by default, old FM-1s too) */
 #define K_BG theme->bg
 #define K_PANEL theme->panel
@@ -345,6 +348,7 @@ enum { A_CLEAR_NOTES, A_CLEAR_LOCKS, A_CLEAR_BOTH, A_COPY_PAT, A_PASTE_PAT, A_RO
        A_PAT_INS,                                   /* an Insert page's: this pattern plays the insert, or not */
        A_SEED, A_BAND_SEED,                         /* the random player's notes seed; a band from a seed */
        A_SEED_RH, A_SEED_BOTH,                      /* its rhythm seed; both at once */
+       A_HELP_CARDS,                                /* Setup: a button held alone shows its card, or not */
 #endif
        NACTIONS };   /* (A_ME_*: the mod envelopes' rows,
                                                      * set as A_SLOT_X* are) */   /* (A_SLOT_X*: a slot page's
@@ -364,7 +368,7 @@ static const char *const ACTION_NAME[NACTIONS] = {
     "ADD LANE", "LEARN", "SHAPE", "TARGET TRACK", "TARGET PAGE", "TARGET KNOB", "LEARN TARGET", "FX I", "FX II", "OSC 1 LEVEL", "SWEEP TO", "EXTRA 1", "EXTRA 2", "EXTRA 3", "EXTRA 4",
     "TARGET", "RELEASE", "LOOP", "TARGET", "RELEASE", "LOOP",
 #if BOARD_SMK37
-    "THIS PATTERN", "NOTES SEED", "BAND FROM SEED", "RHYTHM SEED", "COMBINED SEED",
+    "THIS PATTERN", "NOTES SEED", "BAND FROM SEED", "RHYTHM SEED", "COMBINED SEED", "HELP CARDS",
 #endif
 };
 _Static_assert(NPROJ == 3, "GLO's list: an action a slot (A_PROJ1..A_PROJ3)");
@@ -382,6 +386,9 @@ static int pick_sets(int a)
     case A_USB_HOST: case A_KIT_FILTER: case A_CC_IN: case A_MOD_VIEW: case A_CPU:
     case A_MOD_TRK: case A_MOD_PG: case A_MOD_KNOB: case A_MOD_KIND: case A_MOD_TTRK: case A_MOD_TPG: case A_MOD_TKNOB:
     case A_K1LEVEL: case A_KSWTO:
+#if BOARD_SMK37
+    case A_HELP_CARDS:
+#endif
         return 1;
     default:
         return 0;
@@ -3836,6 +3843,9 @@ static void list_setup(int g)
     list_add(ACTION_NAME[A_AUTOSAVE], proj.rsv[2] & AUTOSAVE_OFF ? "off" : "on", LK_PICK, A_AUTOSAVE);
     list_add(ACTION_NAME[A_LOOP_FREE], proj.rsv[2] & LOOP_FREE ? "drift" : "in time", LK_PICK, A_LOOP_FREE);
     list_add(ACTION_NAME[A_MOD_VIEW], proj.rsv[3] & MOD_VIEW_OFF ? "off" : "on", LK_PICK, A_MOD_VIEW);
+#if BOARD_SMK37
+    list_add(ACTION_NAME[A_HELP_CARDS], proj.rsv[3] & HELP_OFF ? "off" : "on", LK_PICK, A_HELP_CARDS);
+#endif
     {                                                /* the CPU's clock from the next start (project.c app_cpu_396): as
                                                       * chosen, "(restart)" while this start runs at the other */
         static const char *const CPU_TEXT[4] = {"360 MHz", "396 MHz", "360 MHz (restart)", "396 MHz (restart)"};
