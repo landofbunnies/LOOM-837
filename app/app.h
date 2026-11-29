@@ -43,18 +43,19 @@ enum { OBJ_PANEL, OBJ_PRESETS, OBJ_PROJ0, OBJ_UP0 = OBJ_PROJ0 + NPROJ * PROJ_NOB
 #if BOARD_SMK37
 /* The M-Vave SMK-37 (fm1-base plat.h; felucca-bsp fm1_flash_policy.h): the store keeps to the stock VM,
  * 0x97000..0xBAFFF (the staging at 0xBB000, then BTIF and the unit's calibration 0xC0000..0xC1FFF, never written):
- *   0x04000..0x98FFF  the app (fm1.toml app_end_smk37: two sectors more than the FM-1's, for the panel's code)
- *   0x99000..0xACFFF  the pool (20 sectors, as on the FM-1; no older pairs to move: APP_STORE_POOL_OLD = N)
- *   0xAD000           OBJ_PANEL, 0xAF000 OBJ_PRESETS, 0xB1000 OBJ_BLE (a pair each)
- *   0xB3000..0xBAFFF  the sample bank's first window (32 KB)
- * and in USRFLASH (PLAT_XDATA1, 0xC2000..0xE9FFF): the resource region 0xC2000..0xD7FFF (22 sectors), the sample
- * bank's second window 0xD8000..0xE9FFF (72 KB). 104 KB of samples, against the FM-1's 200 */
-#define APP_STORE_MAP {0xAD000u, 0xAF000u, \
-    0x99000u, 0x99000u, 0x99000u, 0x99000u, 0x99000u, 0x99000u, 0x99000u, \
-    0x99000u, 0x99000u, 0x99000u, 0x99000u, 0x99000u, 0x99000u, 0x99000u, \
-    0x99000u, 0x99000u, 0x99000u, 0x99000u, 0x99000u, 0x99000u, 0x99000u, \
-    0x99000u, 0x99000u,                 /* the projects, OBJ_UP0, OBJ_UP1: pooled (no pair; not read) */ \
-    0xB1000u}                          /* OBJ_BLE */
+ *   0x04000..0x9AFFF  the app (fm1.toml app_end_smk37: four sectors more than the FM-1's, for the panel's code)
+ *   0x9B000..0xAEFFF  the pool (20 sectors, as on the FM-1; no older pairs to move: APP_STORE_POOL_OLD = N)
+ *   0xAF000..0xBAFFF  the sample bank's first window (48 KB)
+ * in USRFLASH (PLAT_XDATA1, 0xC2000..0xE9FFF): the resource region 0xC2000..0xD7FFF (22 sectors), the sample bank's
+ * second window 0xD8000..0xE9FFF (72 KB): 120 KB of samples, against the FM-1's 200; and past USRFLASH's marker, in
+ * 0xEB000..0xF0FFF that no stock region lists (felucca-bsp FL_GLOB): OBJ_PANEL 0xEB000, OBJ_PRESETS 0xED000, OBJ_BLE
+ * 0xEF000 (a pair each) */
+#define APP_STORE_MAP {0xEB000u, 0xED000u, \
+    0x9B000u, 0x9B000u, 0x9B000u, 0x9B000u, 0x9B000u, 0x9B000u, 0x9B000u, \
+    0x9B000u, 0x9B000u, 0x9B000u, 0x9B000u, 0x9B000u, 0x9B000u, 0x9B000u, \
+    0x9B000u, 0x9B000u, 0x9B000u, 0x9B000u, 0x9B000u, 0x9B000u, 0x9B000u, \
+    0x9B000u, 0x9B000u,                 /* the projects, OBJ_UP0, OBJ_UP1: pooled (no pair; not read) */ \
+    0xEF000u}                          /* OBJ_BLE */
 #else
 #define APP_STORE_MAP {0xDC000u, 0xDE000u, \
     0x97000u, 0x99000u, 0x9B000u, 0x9D000u, 0x9F000u, 0xA1000u, 0xA3000u, \
@@ -70,7 +71,7 @@ enum { OBJ_PANEL, OBJ_PRESETS, OBJ_PROJ0, OBJ_UP0 = OBJ_PROJ0 + NPROJ * PROJ_NOB
  * sectors, 88 KB) are then free for the 909 samples' resource region */
 #define APP_STORE_POOL
 #if BOARD_SMK37
-#define APP_STORE_POOL_BASE 0x99000u
+#define APP_STORE_POOL_BASE 0x9B000u
 #else
 #define APP_STORE_POOL_BASE 0x97000u
 #endif

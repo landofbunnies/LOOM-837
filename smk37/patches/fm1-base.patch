@@ -548,7 +548,7 @@ index fcca4ff..8f27ad9 100644
  #define PLAT_DATA_OK(off, n) (plat_in((off), (n), PLAT_DATA_LO, PLAT_DATA_HI) || \
                                plat_in((off), (n), PLAT_XDATA0_LO, PLAT_XDATA0_HI) || \
 diff --git a/tools/build.py b/tools/build.py
-index 2d755a7..e93ed1f 100755
+index 2d755a7..5d42584 100755
 --- a/tools/build.py
 +++ b/tools/build.py
 @@ -456,6 +456,24 @@ SDK_SHA256 = {
@@ -598,17 +598,18 @@ index 2d755a7..e93ed1f 100755
      lo = max(end, 0x97000)            # the data area's start (plat.h PLAT_DATA_LO, felucca-bsp's LDR_DATA_LO)
      if base < lo:     # (the update loader refuses it at run time: felucca-bsp ldr_res, base < LDR_DATA_LO; and so
                        # does fm1pkg_make.py ufw below 0x97000)
-@@ -851,7 +876,8 @@ def store_errors(store_map, area):
+@@ -851,7 +876,9 @@ def store_errors(store_map, area):
      def inside(lo, hi, regions):
          return any(a <= lo and hi <= b for a, b in regions)
      errors = []
 -    store = [(data_lo, data_hi), STORE_GLOB, STORE_AUTO]
 +    # (the SMK-37: the data area only, plat.h's [PLAT_DATA_LO, PLAT_DATA_HI); 0xFC000.. is its protected USR)
-+    store = [(data_lo, data_hi)] if BOARD == "smk37" else [(data_lo, data_hi), STORE_GLOB, STORE_AUTO]
++    store = [(data_lo, data_hi), (0xEB000, 0xF1000)] if BOARD == "smk37" else [(data_lo, data_hi), STORE_GLOB, STORE_AUTO]
++    # (the SMK-37's FL_GLOB: 0xEB000..0xF0FFF, past USRFLASH's marker, in no stock region)
      for i, at in enumerate(store_map or []):
          if pooled and obj0 <= i < obj0 + objn:
              continue
-@@ -928,7 +954,7 @@ def ldr_wrap(image):
+@@ -928,7 +955,7 @@ def ldr_wrap(image):
  def build_loader():
      LDR.mkdir(parents=True, exist_ok=True)
      src = BSP / "loader"
@@ -617,7 +618,7 @@ index 2d755a7..e93ed1f 100755
      flags.append("-DLDR_SLOT_SWITCH=1")   # every loader compares the installed app's slot with this one's: after an
                                            # app with a bigger slot, its code above this one's end is erased
      if app_end():                 # the app's slot: the loader writes it
-@@ -1378,7 +1404,7 @@ def wifi_own_flags(host=False):
+@@ -1378,7 +1405,7 @@ def wifi_own_flags(host=False):
  
  
  def build_app():
@@ -626,7 +627,7 @@ index 2d755a7..e93ed1f 100755
                                   *(APP / d for d in CONF.get("include", []) + CONF.get("device_include", [])))]
      if BLE and OWN:                               # the own stack: its units in the unity build (device/bt_own.c)
          flags += ["-DFM1B_BLE=1", "-DFM1B_BLE_OWN=1", *inc(SRC / "bt" / "ble", SRC / "bt" / "br")]
-@@ -1438,7 +1464,10 @@ def build_app():
+@@ -1438,7 +1465,10 @@ def build_app():
      flags.append(f'-DFELUCCA_ID="{PRODUCT}"')
      for key, macro in (("usb_manufacturer", "FELUCCA_USB_MANUFACTURER"), ("usb_product", "FELUCCA_USB_PRODUCT")):
          if CONF.get(key):
@@ -638,7 +639,7 @@ index 2d755a7..e93ed1f 100755
      flags += usb_serial_flags()                   # a serial number from the chip's ID (device/plat_fm1.c)
      note = usb_serial_note(CONF)                  # USB audio options without usb_serial: a text only, the flags as they were
      if note:
-@@ -1866,7 +1895,7 @@ def mmio_check():
+@@ -1866,7 +1896,7 @@ def mmio_check():
          s = re.sub(r"/\*.*?\*/", lambda m: "\n" * m.group(0).count("\n"), s, flags=re.S)
          return re.sub(r"//[^\n]*", "", s)
      defs = {}
@@ -647,7 +648,7 @@ index 2d755a7..e93ed1f 100755
          for m in re.finditer(r"^#define\s+(\w+)(?:\([^)]*\))?\s+(.*)$", strip(h.read_text()), re.M):
              defs[m.group(1)] = m.group(2)
      regs = {n for n, b in defs.items() if re.search(r"\bvolatile\b", b)}
-@@ -1879,7 +1908,7 @@ def mmio_check():
+@@ -1879,7 +1909,7 @@ def mmio_check():
      skip = CONF.get("mmio_skip", [])
      files = [*(SRC / "device").glob("*.[ch]"), *(SRC / "include").glob("*.h"), *(SRC / "lib").glob("*.[ch]"),
               *((SRC / "wifi").glob("*.[ch]") if WIFI_OWN else []), *((SRC / "link").glob("*.[ch]") if LINK else []),
@@ -656,7 +657,7 @@ index 2d755a7..e93ed1f 100755
                 and not any(str(f.relative_to(APP)).startswith(v) for v in CONF.get("vendored", []))]]
      for f in sorted(files):
          for no, ln in enumerate(strip(f.read_text()).splitlines(), 1):
-@@ -1946,11 +1975,14 @@ def web_objects(base_flags, out):
+@@ -1946,11 +1976,14 @@ def web_objects(base_flags, out):
  def build_id():
      """this build's sources (the app's, fm1-base's, felucca-bsp's chip/) and version, hashed: the second core's bar
      (fm1_cpu1_bar_build) is lifted for a new build, and each crash record in the flash history names the build that
@@ -673,7 +674,7 @@ index 2d755a7..e93ed1f 100755
                  h.update(str(f.relative_to(d)).encode())
                  h.update(f.read_bytes())
      return int.from_bytes(h.digest()[:4], "little")
-@@ -1961,7 +1993,7 @@ APP_END = 0x93000                   # the normal app area's end (felucca-bsp's F
+@@ -1961,7 +1994,7 @@ APP_END = 0x93000                   # the normal app area's end (felucca-bsp's F
  
  def app_end():
      """the app area's end: fm1.toml app_end, or FM1B_APP_END in the environment; None when neither sets it (0x93000)"""
@@ -682,7 +683,7 @@ index 2d755a7..e93ed1f 100755
      if v in (None, ""):
          if CONF.get("app_clear_end") is not None:
              raise SystemExit("fm1.toml app_clear_end needs app_end (it is what an install of this app's bigger slot "
-@@ -2399,8 +2431,13 @@ def build_rfm1():
+@@ -2399,8 +2432,13 @@ def build_rfm1():
  
  def main():
      global PRODUCT, VERSION, RELEASE, APP, OUT, GEN, LDR, ROOT, CONF, NAME, BLE, OWN, WIFI, WIFI_OWN, LINK, WIFI_AP, CPU2, STEM, OPEN
@@ -696,7 +697,7 @@ index 2d755a7..e93ed1f 100755
      ap.add_argument("--release", metavar="X.Y[.Z]", help="release build: identity id_prefix + XXYYZZ, version string X.Y[.Z]")
      ap.add_argument("--no-ble", action="store_true", help="without Bluetooth (fm1.toml ble = true): NAME-usb.fwsc")
      ap.add_argument("--sdk", type=Path, help="JieLi AC79 SDK checkout (default: $AC79_SDK)")
-@@ -2408,6 +2445,13 @@ def main():
+@@ -2408,6 +2446,13 @@ def main():
      ap.add_argument("--web", action="store_true", help="build the browser emulator instead of the firmware")
      ap.add_argument("--rfm1", action="store_true", help="build an .rfm1 (host apps) instead of the firmware")
      a = ap.parse_args()
@@ -710,7 +711,7 @@ index 2d755a7..e93ed1f 100755
      APP = a.app.resolve()
      CONF = read_conf(APP / "fm1.toml")
      if CONF.get("conf_gen"):                      # the app's script (cwd APP_DIR) prints fm1.toml lines over the file's own
-@@ -2417,6 +2461,8 @@ def main():
+@@ -2417,6 +2462,8 @@ def main():
              sys.stderr.write(r.stderr)
              raise SystemExit(f"build: conf_gen {c[0]} failed")
          CONF.update(parse_conf(r.stdout, c[0]))
@@ -719,7 +720,7 @@ index 2d755a7..e93ed1f 100755
      NAME = CONF.get("name", APP.name).lower()
      BLE = bool(CONF.get("ble")) and not a.no_ble
      OWN = BLE and CONF.get("ble_stack", "jieli") == "own"
-@@ -2455,11 +2501,16 @@ def main():
+@@ -2455,11 +2502,16 @@ def main():
          raise SystemExit("fm1.toml: ble and wifi together are not supported yet (one radio a build; --no-ble for WiFi)")
      STEM = NAME + ("-usb" if CONF.get("ble") and not BLE else "")
      OUT = APP / "build"
@@ -736,7 +737,7 @@ index 2d755a7..e93ed1f 100755
      PRODUCT = prefix + "00"
      name = STEM + ".fwsc"
      if a.release:
-@@ -2469,6 +2520,10 @@ def main():
+@@ -2469,6 +2521,10 @@ def main():
          if not m:
              raise SystemExit(f"--release {a.release}: use X.Y[.Z][-suffix], up to two digits each")
          PRODUCT = prefix + "%02d%02d%02d" % (int(m[1]), int(m[2]), int(m[3] or 0))
@@ -747,7 +748,7 @@ index 2d755a7..e93ed1f 100755
          VERSION = a.release.upper()
          RELEASE = a.release
          name = f"{STEM}-{a.release}.fwsc"
-@@ -2480,7 +2535,7 @@ def main():
+@@ -2480,7 +2536,7 @@ def main():
      have = firmware_json.parts(CONF, BLE, OWN, WIFI or WIFI_OWN, CPU2, touch, words)   # WiFi: either stack
      fw_json = firmware_json.dumps(firmware_json.make(CONF, NAME, firmware_json.display_name(CONF, APP), have,
                                                       app_dir=APP))
@@ -756,7 +757,7 @@ index 2d755a7..e93ed1f 100755
          firmware_json.write(f, fw_json)        # (docs/FIRMWARE-JSON.md; a file already so is left alone)
      if a.host or a.web or a.rfm1:
          generate()
-@@ -2542,7 +2597,7 @@ def main():
+@@ -2542,7 +2598,7 @@ def main():
      print(f"loader   {LDR / 'ota.bin'}  {len(ota)} B")
      print(f"package  {OUT / name}  {len(pkg)} B, identity {PRODUCT}")
      print(f"build    {build_id():08X}  (FM1B_BUILD: the build a crash record names, fm1_remote.py crashes)")

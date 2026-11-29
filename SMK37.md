@@ -84,8 +84,7 @@ Hold OCTAVE- and OCTAVE+ at power-on for the hardware calibration (each button a
   in PARA's SCALE list. There is no MIDI in on the TRS jack.
 
 What the SMK-37 cannot do: MIDI in on the TRS jack (its pin is a key-matrix row), the headphone switch and the SD
-card. The crash history (crash records kept across power-offs, a developer tool) is off on the SMK-37, for room in
-its app slot (fm1.toml crash_history_smk37). The user sample bank is 104 KB (the FM-1's 200 KB): the SMK-37's flash keeps its own calibration and stock
+card. The user sample bank is 120 KB (the FM-1's 200 KB): the SMK-37's flash keeps its own calibration and stock
 resources, which are never written.
 
 ## Build

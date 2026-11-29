@@ -15,7 +15,7 @@ usb_audio_first = true         # the audio streaming interface listed first (mac
 usb_audio_out = false
 usb_audio_channels = 10        # the master on 1 and 2, tracks 1..8 on 3..10 (each at its level, before its pan: engine.c TRK_TAP); 44.1 kHz
 usb_host = false               # the USB port as a MIDI host (Setup's USB PORT; 0.10 to 0.18): off since 0.19, its 3.8 KB of flash for the engines
-app_end_smk37 = 0x99000        # the SMK-37 build (BOARD=smk37): two sectors more for its panel code (app.h's SMK map)
+app_end_smk37 = 0x9B000        # the SMK-37 build (BOARD=smk37): four sectors more for its panel code (app.h's SMK map)
 app_end = 0x97000              # the app area to 0x97000 (fm1-base's bigger slot): 16 KB more, what was PLAT_XDATA0, the sample bank's
                                # third window until 0.19 (the bank 200 KB since: dsp/sample.h); the projects, presets and resources stay
 mirror = false                 # the screen and the panel on a computer over USB: off since 0.19, its RAM (~7.8 KB) for tulle's grains
@@ -45,7 +45,6 @@ toolchain = "open"             # the open pi32v2 LLVM (github.com/jvitkauskas/pi
                                # fm1-base build.py): on the FM-1 the techno song 6 % less load than JieLi's and the image
                                # 18 KB smaller (2026-11-26); a soak before a release
 crash_history = true           # (the stacks painted at the start: perf_read.py --stacks reads their room; the crash records kept in flash)
-crash_history_smk37 = false    # the SMK-37 build (fm1-base build.py: KEY_smk37 over KEY): its 2.4 KB of flash for the app slot
 cpu2_stack = 4096              # its job stack (2,816 by default): tulle's grains read a block at a time (2026-11-23: a fault on it)
 # the DSP and the sequencer at -O2, apart (as LOOM-8's own build had them); bench.c: the profiler, empty unless XY_BENCH=1
 o2 = ["dsp/synth.c", "dsp/drumline.c", "dsp/digisophie.c", "dsp/sample.c", "dsp/fx.c", "dsp/efx.c", "dsp/bass303.c", "dsp/d909.c", "dsp/bench.c", "seq/pattern.c", "seq/seq.c"]
