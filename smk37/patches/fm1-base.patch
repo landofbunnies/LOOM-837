@@ -399,7 +399,7 @@ index f8682b7..554020b 100644
  #if FM1B_WIFI || FM1B_BLE || defined(FELUCCA_USB_SERIAL_FN)
  const uint8_t *plat_chip_uid(void) { return flash_ok ? flash_uid : 0; }
 diff --git a/device/res.c b/device/res.c
-index 1a11098..38e7772 100644
+index 1a11098..b13a811 100644
 --- a/device/res.c
 +++ b/device/res.c
 @@ -27,8 +27,13 @@ typedef struct { uint32_t magic, len, crc, rsv[4], hcrc; } res_hdr_t;
@@ -416,6 +416,25 @@ index 1a11098..38e7772 100644
  #ifdef APP_STORE_POOL
  _Static_assert(APP_RES_BASE >= APP_STORE_POOL_BASE + APP_STORE_POOL_N * ST_SECTOR ||
                 APP_RES_BASE + APP_RES_SECTORS * ST_SECTOR <= APP_STORE_POOL_BASE, "the region is not the store's pool");
+@@ -62,8 +67,18 @@ static int res_prog(uint32_t off, const uint8_t *src, uint32_t n)
+         uint32_t k = 256u - (at & 255u);
+         if (k > n)
+             k = n;
++#if BOARD_SMK37   /* (fl_write programs from SRAM only: the buffer may be the cache RAM's, LOOM-8's loom_io_buf) */
++        {
++            static uint8_t pg[256] __attribute__((aligned(4)));
++            for (uint32_t i = 0; i < k; i++)
++                pg[i] = src[i];
++            if (st_prog(at, pg, k))
++                return -1;
++        }
++#else
+         if (st_prog(at, src, k))
+             return -1;
++#endif
+         at += k, src += k, n -= k;
+     }
+     return 0;
 diff --git a/device/unity.c b/device/unity.c
 index 35798b5..21cfe7f 100644
 --- a/device/unity.c
