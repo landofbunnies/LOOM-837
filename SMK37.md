@@ -224,6 +224,9 @@ the keybed, the wheels, BT held, the dice and seed holds, and inserts per patter
 
 The simulator cannot test the hardware itself, such as how the pads look, how the keys feel, or how the sounds
 sound. `smk37/TEST-PLAN.md` covers those on the keyboard.
+`py smk37/hw_test.py` tests a connected keyboard over USB MIDI. It presses buttons, plays keys, sends MIDI clock and
+notes, and plays the current project for ten minutes while it reads the Debug page and the crash history. The test
+plan describes each of its checks.
 
 ## Install
 

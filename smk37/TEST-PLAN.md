@@ -67,6 +67,43 @@ areas they cover still need a check by hand, and Part 2 includes those checks.
 | projects, copypaste, mixmute | They expect the random sounds that a new FM-1 project gets. On the SMK-37, a new project's band comes from a seed, so its sounds differ. |
 | upload, wavetable | They use sample banks laid out for the FM-1's 200 KB bank, which the SMK-37's 132 KB bank correctly refuses. |
 
+### Tests that the computer runs on the keyboard over USB
+
+`smk37/hw_test.py` tests the keyboard itself while it is connected by USB. It uses LOOM-8's remote control, which
+can press the buttons, turn the knobs and play the keys from F3 to G5 as a player would. It checks each result with
+the screen reader, which tells the computer in words what is on the screen. It never saves, records, writes a step
+or changes a setting. It starts and stops playback, and it leaves the keyboard stopped on SEQ's page.
+
+To run it, connect the keyboard by USB and close any other program that uses its MIDI port, such as the LOOM-8 web
+page or a DAW. Then load a busy project, because the soak at the end plays the current project. Run this command from
+the LOOM-837 folder:
+
+```
+py smk37/hw_test.py
+```
+
+The soak lasts ten minutes by default. `--minutes 30` makes it longer, and `--minutes 0` skips it. The script prints
+PASS or FAIL for each check and a total at the end.
+
+| Check | What the script does, and what must happen |
+| --- | --- |
+| The crash history can be read | The script reads the crash history at the start, so that it can find any new crash at the end. |
+| The keyboard answers over USB | The keyboard must answer with its firmware's name. |
+| The Setup page reports the version | The script goes to Setup and reads the firmware's version from the screen. |
+| Each page button opens its page | The script presses SEQ, PARA, CHORD, NOTE REPEAT, FX, ARP, PATCH and GLOBE, and each press must announce a new page. |
+| OCTAVE+ and OCTAVE- answer | On SEQ's Steps page, each button must announce a change of bar. |
+| K2 steps through the pages | On GLOBE's Mix page, K2 must step to FX I and back to Mix. |
+| The keybed plays without writing steps | The script plays all sixteen white keys and a chord on the Steps page, and the steps must not change. |
+| SEQ PLAY starts and stops playback | The Debug page must say "playing" after the first press and "stopped" after the second. |
+| MIDI clock, Start and Stop from the computer | The script sends MIDI Start and clock at 120 BPM, and the sequencer must start. When it sends Stop, the sequencer must stop. This needs Setup's CLOCK set to receive, which is the default. |
+| A burst of MIDI notes | The script sends about 1,500 notes on all eight channels in four seconds. The keyboard must keep answering, and no dropouts may be added. |
+| Playback soak | The script plays the project for ten minutes and reads the Debug page every five seconds. No dropouts may be added, and playback must never stop. It reports the average audio load, the highest peak, the most voices, the guard's trips and the slowest answer. |
+| No new crash was recorded | The script reads the crash history again, and it must hold no new crash. |
+
+The remote control cannot reach the pads, KNOB BANK, FADER BANK, < and >, the faders, the wheels or the outer keys,
+and the script cannot see the lights or hear the sound. It also cannot tell whether the notes that it sends over MIDI
+actually sound, so the hand tests in Part 2 still cover all of those.
+
 ## Part 2: Tests on the keyboard
 
 ### Before you start
