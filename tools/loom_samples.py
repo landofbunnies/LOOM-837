@@ -18,6 +18,9 @@
   loom_samples.py extract DUMP.bin OUT.bin      no device: the bank out of a full flash dump (1 MB: fm1t.py dump,
                                                 fm1_rescue.py), into OUT.bin for "restore"
 
+  LOOM-837 (the SMK-37): its bank is 132 KB in three windows; a device command finds that out itself, and build,
+  syx and extract take --smk37 for it.
+
   SPEC: [NAME=]file.wav[:ROOT][@BARS][%RATE], or "breaks": the break pack (classic, heat, choke, ecstasy: the
         slice engine's breaks, in the firmware until 0.7, which finds them in the bank by name), e.g.
         loom_samples.py load breaks my_kick.wav, or "factory": the factory set (the kits' drums, the instruments,
@@ -302,9 +305,15 @@ class Link:
         for _ in range(3):                         # (a port just opened can miss its first frame: PING until heard)
             try:
                 self.req(25, [], 1.0)
-                return
+                break
             except TimeoutError:
                 pass
+        try:                                       # LOOM-837 (the SMK-37): its bank is 132 KB, in three windows
+            r = self.req(15, [0])
+            if r[0] == 2 and (r[1] | r[2] << 7) * 1024 == sum(n for _, n in sio.REGIONS_SMK37):
+                sio.use_smk37()
+        except TimeoutError:
+            pass
 
     def req(self, cmd, args, timeout=3.0):
         for _ in self.i.iter_pending():            # (what came before is not this command's answer)
@@ -507,6 +516,9 @@ def main():
                                                  "extract", "factory"):
         sys.exit(__doc__)
     cmd = sys.argv[1]
+    if "--smk37" in sys.argv:                       # LOOM-837's SMK-37 bank for build, syx, extract (a device says so itself)
+        sys.argv.remove("--smk37")
+        sio.use_smk37()
     try:
         rate, factory, rest = args_of(sys.argv[2:])
         if cmd in ("build", "syx"):
@@ -531,8 +543,8 @@ def main():
         if cmd == "restore":
             if len(rest) != 1:
                 sys.exit(__doc__)
+            link = Link()                           # (first: an SMK-37's bank size)
             img = bank_in(Path(rest[0]).read_bytes(), rest[0])
-            link = Link()
             if not img[6]:
                 r = link.req(14, [0], 60)
                 print("an empty bank: erase", "ok" if r[1] == 0 else f"FAILED ({RC.get(r[1], r[1])})")
@@ -542,12 +554,14 @@ def main():
         if cmd == "load":
             if not rest:
                 sys.exit(__doc__)
+            link = Link()                           # (first: an SMK-37's bank size)
             img = build(rest, rate, factory=factory, room=ROOM)
-            sys.exit(0 if upload(Link(), img) else 1)
+            sys.exit(0 if upload(link, img) else 1)
         if cmd == "erase" and factory:              # the factory set kept: the bank is it alone
+            link = Link()
             img = build([], factory=True, quiet=True)
             print("erase: the user samples (the factory set kept: --all for that too)")
-            sys.exit(0 if upload(Link(), img) else 1)
+            sys.exit(0 if upload(link, img) else 1)
     except (OSError, ValueError) as e:
         sys.exit(f"cannot build the bank: {e}")
     link = Link()

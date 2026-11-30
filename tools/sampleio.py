@@ -42,6 +42,17 @@ REC_MARK = 0xF06                # "AT" there, in a sector: an update record (bas
 BANK_SIZE = sum(n for _, n in REGIONS)
 BANK_HDR = 2048
 BANK_MAX_DATA = BANK_SIZE - BANK_HDR
+# LOOM-837, the SMK-37 build (dsp/sample.h BOARD_SMK37): 132 KB in three windows; the store's tail (48 KB), USRFLASH
+# after the resources (72 KB), PLAT_XDATA2 after the store's pairs (12 KB)
+REGIONS_SMK37 = [(0xAF000, 0xC000), (0xD8000, 0x12000), (0xF1000, 0x3000)]
+
+
+def use_smk37():
+    """the SMK-37's bank for everything after (loom_samples.py: when the device says 132 KB, or --smk37)"""
+    global REGIONS, XDATA, BANK_SIZE, BANK_MAX_DATA
+    REGIONS, XDATA = REGIONS_SMK37, (1, 2)
+    BANK_SIZE = sum(n for _, n in REGIONS)
+    BANK_MAX_DATA = BANK_SIZE - BANK_HDR
 BANK_N = 32                     # user slots (dsp/sample.h SMP_NUSER)
 NFENT = 13                      # the factory set's entries (SMP_NFENT: 13 since 0.19)
 NENT = BANK_N + NFENT           # the header's entries (SMP_NENT)

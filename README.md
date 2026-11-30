@@ -28,6 +28,17 @@ loading presets from a computer.
   again.
 - **Saved with the project.** Seeds, dice and holds are kept in the project. The project still opens on an FM-1.
 
+**How LOOM-837 differs from LOOM-8**, in short:
+
+- On-screen names follow the SMK-37's panel, and a few controls work differently. K4 on Steps and Bar steps
+  through sounds. BT held opens the MIDI settings. Help cards can be switched off.
+- The user sample bank is 132 KB, against LOOM-8's 200 KB. LOOM-8's own sounds take about 109 KB of it, which
+  leaves about 21 KB for your own samples.
+- Samples are loaded with `tools/loom_samples.py`. LOOM-8's web samples page is made for the FM-1.
+- There is no MIDI in on the TRS jack, no headphone switch and no SD card.
+
+SMK37.md's "Differences from LOOM-8" lists them all.
+
 **Read [SMK37.md](SMK37.md)** for the controls table, how each feature works, building and installing, and the way
 back to the stock firmware. The [LOOM-8 manual](docs/MANUAL.md) covers everything else; read it with SMK37.md's
 controls table, since the manual names the FM-1's controls.

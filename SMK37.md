@@ -32,7 +32,7 @@ Every hint, help card and message on the SMK-37 names the control printed on its
 | KNOB BANK | the page's next page, and back (lit while there). On ARP's pages with the random player, and on SEQ's Steps and Bar: the holds (below) |
 | FADER BANK | the faders' bank: A T1-T4 levels, B T5-T8 levels, C sends to FX I, D sends to FX II (lit when not A) |
 | K1 | MASTER (the header shows a volume bar while it turns) |
-| K2 / K3 / K4 | SELECT / ALGORITHM / PRESETS. On SEQ's Steps and Bar, K4 steps through the track's sounds (K5 picks the pattern) |
+| K2 / K3 / K4 | SELECT / ALGORITHM / PRESETS. On SEQ's Steps and Bar, K4 steps through the track's sounds and K5 picks the pattern (on BRAIN and PUNCH, which have no sounds, K4 does nothing there) |
 | K5-K8 | KNOB 1-4 |
 | 16 pads | the 16 white keys' jobs: steps, scenes, save slots, throws, tiles; pad 1-8 the top row. Lit in the track's colour |
 | keys F3-G5 | the FM-1's keys, with velocity. They always play: where the FM-1's white key would be a tile, the pad is |
@@ -83,9 +83,49 @@ Hold OCTAVE- and OCTAVE+ at power-on for the hardware calibration (each button a
   Setup with < / > (or K2), and press SCALE for its list (CLOCK, NOTES, CC IN, CC OUT, SCENES OUT, USB AUDIO, Bluetooth MIDI). A track's own MIDI OUT is
   in PARA's SCALE list. There is no MIDI in on the TRS jack.
 
-What the SMK-37 cannot do: MIDI in on the TRS jack (its pin is a key-matrix row), the headphone switch and the SD
-card. The user sample bank is 120 KB (the FM-1's 200 KB): the SMK-37's flash keeps its own calibration and stock
-resources, which are never written.
+## Differences from LOOM-8
+
+Everything not listed here works as LOOM-8's manual describes it.
+
+**Controls** (the table above has them all):
+
+- Names on the screen are the SMK-37's printed names, not the FM-1's.
+- K4 on SEQ's Steps and Bar steps through the track's sounds. On LOOM-8, PRESETS there picks the pattern, and steps
+  through sounds only with SEQ held. On the SMK-37, K5 picks the pattern, as KNOB 1 does on LOOM-8, so K4 is not
+  needed for it. On BRAIN and PUNCH, K4 does nothing on those pages.
+- BT held for about a second opens Setup's MIDI settings. LOOM-8 has no shortcut for them.
+- Setup's HELP CARDS turns the help cards off. LOOM-8 has no such setting.
+- The pads, the faders, the extra keys and the two wheels are the SMK-37's own (the controls table). The mod wheel
+  adds vibrato.
+- The start screen reads "LOOM-837", with "LOOM-8 by charlesvestal" and "for SMK-37s" beneath it.
+
+**Features LOOM-8 does not have:** inserts per pattern, recording a player, seeds, dice and band seeds (above).
+
+**Samples:**
+
+- The user sample bank is **132 KB**, against LOOM-8's 200 KB on the FM-1. The SMK-37's flash keeps its unit
+  calibration, its Bluetooth pairing and the stock firmware's resources, which LOOM-837 never writes, and its panel
+  code takes 16 KB more.
+- LOOM-8's own sounds (the factory set: the kits' drums, the instruments, the sweep and the vinyl) take about 109 KB
+  of the bank, as on the FM-1. That leaves about 21 KB for your own samples and wavetables (about 1.8 s at 22050 Hz,
+  3.6 s at 11025 Hz), against about 90 KB on the FM-1.
+- The break pack (about 86 KB) does not fit beside the factory set. Load it instead of the factory set, or load
+  shorter breaks of your own.
+- The samples on LOOM-8's web pages (the samples page, and the samples section of the backup page) are made for the
+  FM-1's bank, and the SMK-37 refuses them. Use `tools/loom_samples.py` instead (below). It finds the SMK-37's bank
+  by itself; `build`, `syx` and `extract` take `--smk37`. The presets page works as it does on the FM-1.
+
+**Hardware:**
+
+- No MIDI in on the TRS jack (its pin is a key-matrix row).
+- No headphone switch, and no SD card.
+
+**Installing:**
+
+- The sounds and the resources are installed with their own commands (Install, below). LOOM-8's web installer is
+  for the FM-1.
+- The flash is laid out for the SMK-37, so a full flash image does not carry over between the two. A project made
+  on the SMK-37 still opens on an FM-1.
 
 ## Build
 
@@ -114,6 +154,18 @@ The installer also writes the resources (`loom-smk37-elite-res.bin` beside the p
 large type). Another updater installs only the package: Setup then says "909 cymbals: missing: reinstall", and
 `python3 base/tools/fm1_resources.py app/build-smk37-elite/loom-smk37-elite-res.bin` writes them (Python with
 `pip install mido python-rtmidi`, the keyboard connected by USB and stopped).
+
+LOOM-8's own sounds (the kits' drums, the instruments, the sweep and the vinyl) go into the sample bank
+separately, once, with the keyboard connected by USB and stopped:
+
+```
+python3 tools/loom_samples.py factory        # LOOM-8's sounds into the bank (after any samples already there)
+python3 tools/loom_samples.py info           # what the bank holds: "... and LOOM-8's sounds (13), N of 132 KB"
+```
+
+Without them, a sample's picture says "install the sounds: samples page"; on the SMK-37 that means this command.
+`python3 tools/loom_samples.py load my.wav` loads your own samples (the factory set added after them); run the
+tool without arguments for the rest.
 
 The installer checks the keyboard's model against the package's on every path. The first start clears the stock
 firmware's settings (not the calibration).

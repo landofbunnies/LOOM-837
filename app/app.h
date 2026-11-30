@@ -47,9 +47,9 @@ enum { OBJ_PANEL, OBJ_PRESETS, OBJ_PROJ0, OBJ_UP0 = OBJ_PROJ0 + NPROJ * PROJ_NOB
  *   0x9B000..0xAEFFF  the pool (20 sectors, as on the FM-1; no older pairs to move: APP_STORE_POOL_OLD = N)
  *   0xAF000..0xBAFFF  the sample bank's first window (48 KB)
  * in USRFLASH (PLAT_XDATA1, 0xC2000..0xE9FFF): the resource region 0xC2000..0xD7FFF (22 sectors), the sample bank's
- * second window 0xD8000..0xE9FFF (72 KB): 120 KB of samples, against the FM-1's 200; and past USRFLASH's marker, in
- * 0xEB000..0xF0FFF that no stock region lists (felucca-bsp FL_GLOB): OBJ_PANEL 0xEB000, OBJ_PRESETS 0xED000, OBJ_BLE
- * 0xEF000 (a pair each) */
+ * second window 0xD8000..0xE9FFF (72 KB); and past USRFLASH's marker, in 0xEB000..0xF3FFF that no stock region lists
+ * (felucca-bsp FL_GLOB, fm1-base PLAT_XDATA2): OBJ_PANEL 0xEB000, OBJ_PRESETS 0xED000, OBJ_BLE 0xEF000 (a pair each),
+ * then the sample bank's third window 0xF1000..0xF3FFF (12 KB): 132 KB of samples, against the FM-1's 200 */
 #define APP_STORE_MAP {0xEB000u, 0xED000u, \
     0x9B000u, 0x9B000u, 0x9B000u, 0x9B000u, 0x9B000u, 0x9B000u, 0x9B000u, \
     0x9B000u, 0x9B000u, 0x9B000u, 0x9B000u, 0x9B000u, 0x9B000u, 0x9B000u, \

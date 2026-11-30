@@ -36,6 +36,8 @@ _Static_assert(SMP_REG1 == APP_RES_BASE + APP_RES_SECTORS * 0x1000u && SMP_REG1 
                "the user sample bank's other window: USRFLASH after the resource region, to its end (plat.h)");
 _Static_assert(APP_STORE_POOL_BASE >= PLAT_DATA_LO && APP_STORE_POOL_BASE + APP_STORE_POOL_N * 0x1000u <= SMP_REG0,
                "the pool below the sample bank (app.h)");
+_Static_assert(SMP_REG2 >= 0xEF000u + 0x2000u && SMP_REG2 >= PLAT_XDATA2_LO && SMP_REG2 + SMP_REG2_SIZE == PLAT_XDATA2_HI,
+               "the user sample bank's third window: XDATA2 after OBJ_BLE's pair, to its end (plat.h)");
 #else
 _Static_assert(SMP_REG0 >= 0xC1000u && SMP_REG0 + SMP_REG0_SIZE <= 0xDC000u && SMP_REG0 >= PLAT_DATA_LO,
                "the user sample bank's first window between the project slots and the panel calibration");

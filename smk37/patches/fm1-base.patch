@@ -469,7 +469,7 @@ index 2cda95a..64691a4 100644
  #define FM1B_TRS 1
  #endif
 diff --git a/include/plat.h b/include/plat.h
-index fcca4ff..8f27ad9 100644
+index fcca4ff..f8ee217 100644
 --- a/include/plat.h
 +++ b/include/plat.h
 @@ -53,8 +53,16 @@ static inline __attribute__((always_inline)) void *plat_far_ptr(void *fn)
@@ -514,31 +514,29 @@ index fcca4ff..8f27ad9 100644
  /* MIDI: 4-byte USB-MIDI event packets (byte 0 = cable / CIN, then status, data 1, data 2). In from USB, the TRS jack
   * (in only: the FM-1 has no MIDI out jack) and Bluetooth (FM1B_BLE); out to USB and Bluetooth. Bluetooth has two
   * links with FM1B_BLE_CENTRAL (below), the computer's and the device's: both come in on PORT_BLE, TO_BLE goes to
-@@ -603,6 +629,23 @@ void plat_log(const char *line);
+@@ -603,6 +629,21 @@ void plat_log(const char *line);
  #ifndef FM1B_APP_END
  #define FM1B_APP_END 0x93000u
  #endif
 +#if BOARD_SMK37
 +/* the M-Vave SMK-37 (felucca-bsp chip/fm1_flash_policy.h): the store in the stock VM up to the staging at 0xBB000;
 + * XDATA1 is USRFLASH 0xC2000..0xE9FFF (past BTIF and the unit's calibration, 0xC0000..0xC1FFF, never written);
-+ * no XDATA2 (0xFC000.. is the stock USR, never written) */
++ * XDATA2 (fm1.toml xdata2) is felucca-bsp's FL_GLOB 0xEB000..0xF3FFF, in no stock region: the store's pairs there
++ * refused, as on the FM-1 (0xF4000.. is the stock USR, never written) */
 +#define PLAT_DATA_LO (FM1B_APP_END > 0x97000u ? FM1B_APP_END : 0x97000u)
 +#define PLAT_DATA_HI 0xBB000u
 +#define PLAT_XDATA0_LO (FM1B_APP_END < 0x97000u ? FM1B_APP_END : 0x97000u)
 +#define PLAT_XDATA0_HI 0x97000u
 +#define PLAT_XDATA1_LO 0xC2000u
 +#define PLAT_XDATA1_HI 0xEA000u
-+#define PLAT_XDATA2_LO 0xBB000u
-+#define PLAT_XDATA2_HI 0xBB000u
++#define PLAT_XDATA2_LO 0xEB000u
++#define PLAT_XDATA2_HI 0xF4000u
 +#define PLAT_STAGE_LO 0xBB000u                  /* the update's staging (felucca-bsp ota.c OTA_AREA), 5 sectors */
-+#if FM1B_XDATA2
-+#error "the SMK-37 has no XDATA2 (fm1.toml xdata2)"
-+#endif
 +#else
  #define PLAT_DATA_LO (FM1B_APP_END > 0x97000u ? FM1B_APP_END : 0x97000u)
  #define PLAT_DATA_HI 0xE0000u
  #define PLAT_XDATA0_LO (FM1B_APP_END < 0x97000u ? FM1B_APP_END : 0x97000u)
-@@ -611,6 +654,8 @@ void plat_log(const char *line);
+@@ -611,6 +652,8 @@ void plat_log(const char *line);
  #define PLAT_XDATA1_HI 0xFC000u
  #define PLAT_XDATA2_LO 0xFC000u
  #define PLAT_XDATA2_HI 0xFF000u
