@@ -2359,6 +2359,9 @@ static void holds(void)
 /* -------------------------------------------------------------- knobs --- */
 static int cued_pat(int trk);
 static void pattern_pick(int trk, int p);
+#if BOARD_SMK37
+static void smk_kit_step(int d);
+#endif
 static void arrange_knob(int k, int32_t e)
 {
     int trk = sel_trk();
@@ -3178,8 +3181,12 @@ static void presets(int32_t e)
             ui.held_used = 1;
             say("SOUND", DL_SOUND_NAME[ui.dsound]);
         } else if (is_drum(trk)) {
+#if BOARD_SMK37
+            smk_kit_step(d);                     /* the SMK-37: K4 the kits (BLACK and SEQ + KEYS pick the key) */
+#else
             ui.dsound = (uint8_t)((ui.dsound + d + DL_NSOUND) % DL_NSOUND);
             say("SOUND", DL_SOUND_NAME[ui.dsound]);
+#endif
 #if BOARD_SMK37
         } else if (!is_aux(trk))                 /* the SMK-37: K4 the track's sounds (K5 picks the pattern; on BRAIN and
                                                   * PUNCH, no sounds, K4 rests rather than repeat K5) */
@@ -4128,6 +4135,22 @@ static void act_kit(int k)
     kit_label(k, t);
     say("KIT", t);
 }
+#if BOARD_SMK37
+/* the SMK-37: K4 on a kit track's Steps and Bar, the kits in turn (the factory kits, then the saved ones, an empty slot
+ * skipped), each loaded as it comes, as SCALE's KIT loads it (undo brings the last back) */
+static void smk_kit_step(int d)
+{
+    uint8_t img[KIT_LEN];
+    int k = ui.pick_kit % NKITS;
+    for (int i = 0; i < NKITS; i++) {
+        k = (k + d + NKITS) % NKITS;
+        if (k < NFKITS || kit_load(k - NFKITS, img) >= 0)
+            break;
+    }
+    ui.pick_kit = (uint8_t)k;
+    act_kit(k);
+}
+#endif
 static void do_save_kit(void)
 {
     uint8_t img[KIT_LEN];

@@ -2966,11 +2966,13 @@ static void enc_line(char *t)
 #if BOARD_SMK37                       /* (the SMK-37: K4 on Steps and Bar turns the sounds, K5 picks the pattern; BRAIN
                                        * and PUNCH: no K4: ui.c) */
 #define STEPS_PRESET(trk) (is_aux(trk) ? (const char *)0 : "sound")
+#define STEPS_KIT "kit"                       /* (a kit track: K4 the kits; BLACK picks the key) */
 #else
 #define STEPS_PRESET(trk) "pattern"
+#define STEPS_KIT "sound"
 #endif
         const char *a = p == P_ARRANGE ? "scene" : p == P_SONG ? "slot"
-                        : steps_page(p) && is_drum(trk) ? "sound"
+                        : steps_page(p) && is_drum(trk) ? STEPS_KIT
                         : steps_page(p) && is_seqt(trk) ? STEPS_PRESET(trk)
                         : (p == P_ENGINE || p == P_PLAY || p == P_ENV) && is_drum(trk) ? "key"
                         : p == P_ENGINE && is_fx(trk) ? "effect"
