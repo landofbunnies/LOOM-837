@@ -80,7 +80,7 @@ index dbde57b..7bab5c5 100644
  
  #endif
 diff --git a/device/lcd.c b/device/lcd.c
-index 00b9e9b..c4c6270 100644
+index 00b9e9b..065f0b7 100644
 --- a/device/lcd.c
 +++ b/device/lcd.c
 @@ -7,8 +7,12 @@
@@ -136,7 +136,7 @@ index 00b9e9b..c4c6270 100644
  }
 +
 +#if BOARD_SMK37
-+/* The SMK-37's 16 RGB pads: WS2812-class LEDs on SPI1 group B (PC10), one SPI byte an LED bit (0xF0 a 1, 0xC0 a 0,
++/* The SMK-37's 16 RGB pads: WS2812-class LEDs on SPI1 group B (PC10), one SPI byte an LED bit (0xF8 a 1, 0xC0 a 0,
 + * MSB first, GRB), 300 us of reset first, the line low after the pin switch (the stock firmware's 43 us are too short for
 + * newer parts: a glitch at the switch then counts as a bit and shifts the chain; genkigenki's finding). The frame goes out
 + * between LCD transfers (the panel deselected), ~0.8 ms, from the main loop after a frame, only when a colour
@@ -169,7 +169,7 @@ index 00b9e9b..c4c6270 100644
 +    for (p = 0; p < PADLED_N; p++) {
 +        uint8_t *o = padled_buf + PADLED_SLOT[p] * 24u;
 +        for (i = 0; i < 24u; i++)
-+            o[i] = (padled_grb[p] >> (23u - i)) & 1u ? 0xF0u : 0xC0u;
++            o[i] = (padled_grb[p] >> (23u - i)) & 1u ? 0xF8u : 0xC0u;   /* (a 1 high 750 ns: 0xF0, 600 ns, is under the WS2812B's 650 ns minimum, and some pads now and then read it as a 0) */
 +    }
 +    fm1_padled_begin();
 +    fm1_delay_us(PADLED_RESET_US);
