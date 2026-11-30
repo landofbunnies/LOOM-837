@@ -677,10 +677,10 @@ index 0000000..e3eaca4
 +}
 diff --git a/boards/smk37/fm1_lcd_hw.h b/boards/smk37/fm1_lcd_hw.h
 new file mode 100644
-index 0000000..2588f39
+index 0000000..2f73dad
 --- /dev/null
 +++ b/boards/smk37/fm1_lcd_hw.h
-@@ -0,0 +1,116 @@
+@@ -0,0 +1,122 @@
 +/* SPDX-License-Identifier: MPL-2.0
 + * Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments
 + * Copyright (C) 2026 Kerem Kilic (Ellic Studio): the transport's status, register hook
@@ -782,6 +782,12 @@ index 0000000..2588f39
 +{
 +    FM1_LCD_PC_OUT |= FM1_LCD_CS;         /* the panel ignores the bus */
 +    FM1_LCD_SPI_BAUD = FM1_PADLED_BAUD;
++    FM1_LCD_SPI_CON |= 0x4000u;           /* a zero byte first, the panel deselected: SPI1's data line rests at the
++                                           * last bit it sent, the panel's last pixel's. Left high, the switch to PC10
++                                           * held it high through the reset, a bit more to the LEDs: the chain shifted
++                                           * by one (the first pad green, stray red and blue, by what the screen drew) */
++    FM1_LCD_SPI_BUF = 0u;
++    fm1_lcd_wait();
 +    FM1_LCD_IOMAP_CON1 |= FM1_LCD_GROUP_B;
 +}
 +
