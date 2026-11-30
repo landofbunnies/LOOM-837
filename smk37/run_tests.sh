@@ -60,6 +60,15 @@ done
 for s in smk37/tests/*.xy; do
     run "smk37-$(basename "$s" .xy)" "$s"
 done
+# every page, engine and type through the layout audit, in normal and in large type (as tests/run_tests.sh does), so
+# that text which the SMK-37's longer button names push over the edge is caught
+PY="${PYTHON:-python3}"
+mkdir -p build/gen
+"$PY" tools/layout_sweep.py build/gen/smk_layout_sweep.xy
+"$PY" -c "import sys; s = open(sys.argv[1]).read(); open(sys.argv[2], 'w').write(s.replace('wait 300\\n', 'wait 300\\nlarge 1\\n', 1))" \
+    build/gen/smk_layout_sweep.xy build/gen/smk_layout_sweep_large.xy
+run layout-sweep build/gen/smk_layout_sweep.xy
+run layout-sweep-large build/gen/smk_layout_sweep_large.xy
 
 echo "  $PASS scenarios passed; $(printf '%s\n' "$KNOWN" | grep -c .) of LOOM-8's skipped as known differences"
 [ $FAIL -eq 0 ] && echo "all SMK-37 tests passed" || echo "TESTS FAILED"

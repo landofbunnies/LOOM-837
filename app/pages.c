@@ -5872,6 +5872,9 @@ static void brain_large(const uint8_t *p, int key, int sc, int deg, int src)
 }
 /* a page's title (FONT_B) and the line that says what it does: today under it; large type, right-aligned on the title's
  * line when it fits there (else under it). Returns the y under them */
+#if BOARD_SMK37
+static uint8_t smk_sub_below;                    /* (the SMK-37: the seeds hold the title line's right; the subtitle below) */
+#endif
 static int32_t title_sub(const char *title, const char *sub, uint16_t sc)
 {
     int32_t tw = cv_text(12, LY(4, cap_y(0, 26, &FONT_B)), &FONT_B, title, K_TEXT);
@@ -5879,7 +5882,11 @@ static int32_t title_sub(const char *title, const char *sub, uint16_t sc)
         cv_text(12, 24, F_CAP, sub, sc);
         return 40;
     }
+#if BOARD_SMK37
+    if (!smk_sub_below && tw + 10 + text_w(F_CAP, sub) <= 230) {
+#else
     if (tw + 10 + text_w(F_CAP, sub) <= 230) {
+#endif
         text_r(230, cap_y(0, 26, F_CAP), F_CAP, sub, sc);
         return 28;
     }
@@ -6998,10 +7005,16 @@ static void draw_players(void)
         main_blit();
         return;
     }
+#if BOARD_SMK37
+    smk_sub_below = (uint8_t)(trk < NTRK && pl == PL_RAND);   /* (the seeds, drawn above) */
+#endif
     int32_t ty = title_sub(tp_info_par(TP_PLAYER, proj.trk[trk].par)->names[pl],
                            pl == PL_OFF ? "the keys play as they are" : pl == PL_ARP ? "held notes play one after another"
                            : pl == PL_STRUM ? "one key strums the chord; keys together set it"
                            : pl == PL_RAND ? "active slots: notes from the pool" : "notes stay until the next", K_DIM);
+#if BOARD_SMK37
+    smk_sub_below = 0;
+#endif
     e = s_cat(t, pl == PL_STRUM ? "chord: " : "held: ");
     if (pl == PL_STRUM) {
         e = chord_name(pr->chord, pr->nchord < SN * 2 ? pr->nchord : SN * 2, e);
