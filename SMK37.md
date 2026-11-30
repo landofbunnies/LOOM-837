@@ -32,7 +32,7 @@ Every hint, help card and message on the SMK-37 names the control printed on its
 | KNOB BANK | the page's next page, and back (lit while there). On ARP's pages with the random player, and on SEQ's Steps and Bar: the holds (below) |
 | FADER BANK | the faders' bank: A T1-T4 levels, B T5-T8 levels, C sends to FX I, D sends to FX II (lit when not A) |
 | K1 | MASTER (the header shows a volume bar while it turns) |
-| K2 / K3 / K4 | SELECT / ALGORITHM / PRESETS. On SEQ's Steps and Bar, K4 steps through the track's sounds (a kit track: the kits, each loaded as it comes) and K5 picks the pattern (on BRAIN and PUNCH, which have no sounds, K4 does nothing there) |
+| K2 / K3 / K4 | SELECT / ALGORITHM / PRESETS. On SEQ's Steps and Bar, K4 steps through the track's sounds (a kit track: the kits, each loaded as it comes; also on a kit's PARA pages) and K5 picks the pattern (on BRAIN and PUNCH, which have no sounds, K4 does nothing there) |
 | K5-K8 | KNOB 1-4 |
 | 16 pads | the 16 white keys' jobs: steps, scenes, save slots, throws, tiles; pad 1-8 the top row. Lit in the track's colour |
 | keys F3-G5 | the FM-1's keys, with velocity. They always play: where the FM-1's white key would be a tile, the pad is |
@@ -114,6 +114,10 @@ Everything not listed here works as LOOM-8's manual describes it.
 - On a kit track's Steps and Bar, K4 steps through the kits (LOOM-8's, the six below, then your saved ones), each
   loaded as it comes, starting from the track's own kit; undo brings the last one back. On LOOM-8, PRESETS there picks the drum key to edit; on the
   SMK-37 the black keys and SEQ held + the keys do that. With a step held, K4 still steps through that step's sounds.
+- On a kit track's PARA pages, K4 steps through the kits too (LOOM-8: PRESETS picks the key there; the black keys
+  still do). There, holding SEQ makes the pads play the kit without writing steps, as holding PARA does, and you
+  stay on PARA.
+- The pads' colours are sent again about four times a second, so a colour the LEDs misread is put right at once.
 - BT held for about a second opens Setup's MIDI settings. LOOM-8 has no shortcut for them.
 - Setup's HELP CARDS turns the help cards off. LOOM-8 has no such setting.
 - The pads, the faders, the extra keys and the two wheels are the SMK-37's own (the controls table). The mod wheel

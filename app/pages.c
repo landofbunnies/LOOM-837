@@ -752,7 +752,11 @@ static int page_btn_held(int b);
 static int kit_edit_steps(void)
 {
     int t = sel_trk();
-    return is_drum(t) && PAGE_BTN[page_group(ui.page)].btn == B_EDIT && !recording() && !page_btn_held(B_EDIT);
+    return is_drum(t) && PAGE_BTN[page_group(ui.page)].btn == B_EDIT && !recording() && !page_btn_held(B_EDIT)
+#if BOARD_SMK37
+           && !(ui.btn >> B_SEQ & 1u)            /* (the SMK-37: SEQ held plays the kit too, PARA's page kept) */
+#endif
+        ;
 }
 static int step_shown(int i) { return ui.bar * 16 + i; }
 static step_t *chord_step(int t, int i)              /* chord mode's held cell i: in the bar and pattern it began in */
@@ -2974,6 +2978,9 @@ static void enc_line(char *t)
         const char *a = p == P_ARRANGE ? "scene" : p == P_SONG ? "slot"
                         : steps_page(p) && is_drum(trk) ? STEPS_KIT
                         : steps_page(p) && is_seqt(trk) ? STEPS_PRESET(trk)
+#if BOARD_SMK37
+                        : PAGE_BTN[page_group(p)].btn == B_EDIT && is_drum(trk) ? "kit"
+#endif
                         : (p == P_ENGINE || p == P_PLAY || p == P_ENV) && is_drum(trk) ? "key"
                         : p == P_ENGINE && is_fx(trk) ? "effect"
                         : p == P_MIX ? "track" : 0;   /* (Engine, Filter, the FX pages: the footer says it) */

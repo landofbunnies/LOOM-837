@@ -1931,6 +1931,10 @@ static void key_down(int k)
         }
         return;
     }
+#if BOARD_SMK37
+    if (is_drum(trk) && PAGE_BTN[page_group(p)].btn == B_EDIT && (ui.btn >> B_SEQ & 1u))
+        ui.btn_used |= 1u << B_SEQ;               /* (SEQ held on a kit's PARA pages, the kit played: its release stays) */
+#endif
     if (w >= 0 && kit_edit_steps()) {             /* a kit's EDIT pages: the key shown on the bar's steps. A tap toggles
                                                   * it (at the release, as on Steps); held, the knobs lock this page's
                                                   * knobs on the step (lock_knob: the key put on it if it has not) */
@@ -3232,6 +3236,10 @@ static void presets(int32_t e)
     default:
         if (is_fx(trk))
             slot_effect(fx_pg(trk), 0, d);
+#if BOARD_SMK37
+        else if (is_drum(trk) && PAGE_BTN[page_group(ui.page)].btn == B_EDIT)
+            smk_kit_step(d);                     /* the SMK-37: a kit's PARA pages, K4 the kits too (BLACK picks the key) */
+#endif
         else if (is_drum(trk) && (ui.page == P_ENGINE || ui.page == P_PLAY || ui.page == P_PLAY2 || ui.page == P_ENV ||
                                   ui.page == P_SENDS)) {
             ui.dsound = (uint8_t)((ui.dsound + d + DL_NSOUND) % DL_NSOUND);

@@ -179,7 +179,7 @@ index 00b9e9b..c4c6270 100644
 +}
 +#endif
 diff --git a/device/main_fm1.c b/device/main_fm1.c
-index 9fdb76f..74df80e 100644
+index 9fdb76f..059ab67 100644
 --- a/device/main_fm1.c
 +++ b/device/main_fm1.c
 @@ -1520,6 +1520,10 @@ static void fm1_main(void)
@@ -205,11 +205,17 @@ index 9fdb76f..74df80e 100644
          panel_setup();                              /* OCT- + OCT+ held at power-on */
      if (fm1_in.buttons & (1u << panel.btn[B_REC]))
          enter_uboot("UPDATE MODE (REC)");           /* REC held at power-on: the chip's update mode, the same key as
-@@ -1697,6 +1705,9 @@ static void fm1_main(void)
+@@ -1697,6 +1705,15 @@ static void fm1_main(void)
              fm1b_dbg.ui_frames++;
              fm1b_dbg.stage = 5;
              app_frame();
 +#if BOARD_SMK37
++            static uint8_t padled_n;
++            if (++padled_n >= 15u) {                /* every 15th frame (~1/4 s) the pads' frame again: a frame the
++                                                     * LEDs read wrong (stray red, green, blue) does not stay */
++                padled_n = 0;
++                padled_dirty = 1;
++            }
 +            padled_flush();                         /* the pads' colours, when one changed (lcd.c) */
 +#endif
          } else {
