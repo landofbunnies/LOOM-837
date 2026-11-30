@@ -2,49 +2,53 @@
 
 **A huge thank you to [charlesvestal](https://github.com/charlesvestal)**, who wrote
 [LOOM-8](https://github.com/charlesvestal/fm1-loom). LOOM-837 is his groovebox, carried over to the M-Vave SMK-37
-Pro, SMK-37 Elite and MKE-P37. Everything that makes it a groovebox (the engines, the sequencer, the players, the
-effects, the mixer) is his work. LOOM-837 adds the SMK-37's own controls and a few features of its own.
+Pro, the SMK-37 Elite and the MKE-P37. Everything that makes it a groovebox, from the engines and the sequencer to the
+players, the effects and the mixer, is his work. LOOM-837 adds support for the SMK-37's own controls and a few
+features of its own.
 
-LOOM-837 works with charlesvestal's LOOM-8 page, <https://charlesvestal.github.io/fm1-loom/>, for saving and
-loading presets from a computer.
+LOOM-837 works with charlesvestal's LOOM-8 page, <https://charlesvestal.github.io/fm1-loom/>, which saves and loads
+presets from a computer.
 
 ## What LOOM-837 adds
 
-- **The SMK-37's controls, by their printed names.** Every hint, help card and message names the button or knob as
-  it is printed on the SMK-37 (SEQ PLAY, PATCH, SCALE, K1-K8 ...). The 16 pads are the steps and tiles, the
-  keybed always plays, the faders are a four-bank mixer, the outer keys extend the range (or play a kit's sounds),
-  the wheels bend and modulate, and K1 is the master volume, with a volume bar while it turns.
-- **Inserts per pattern.** Switch a track's Insert 1 or Insert 2 on or off for each pattern (FX, Insert page,
-  SCALE, THIS PATTERN).
-- **Recording a player.** With the arp, strum or random player on, recording writes what the player plays, and
-  those steps play back exactly as heard.
-- **Seeds you can see, type and hold.** The random player's phrase comes from two four-digit seeds, the notes' and
-  the rhythm's, shown on the Players page. Type either or both, hold both, one or neither with KNOB BANK, and step
-  back through the last 16 with KNOB BANK and < / >.
-- **Dice you can hold.** The rest of a track's chance (step chance, random tricks, jumps, bends, ratchets, jitter)
-  rolls from a four-digit code each loop. KNOB BANK on Steps holds it, so every loop rolls the same; < / > go back
-  to earlier loops' rolls.
-- **Band seeds.** RANDOMIZE PRESETS and new projects show the seed of the band they made; BAND FROM SEED makes it
-  again.
-- **Saved with the project.** Seeds, dice and holds are kept in the project. The project still opens on an FM-1.
+- **The SMK-37's controls, under their printed names.** Every hint, help card and message names each button or knob
+  as it is printed on the SMK-37 (SEQ PLAY, PATCH, SCALE, K1 to K8, and so on). The 16 pads are the steps and tiles,
+  and the keybed always plays notes. The faders work as a mixer with four banks, and the outer keys extend the range
+  or play a kit's sounds. The wheels bend and modulate, and K1 is the master volume, with a volume bar on the screen
+  while it turns.
+- **Inserts per pattern.** You can switch a track's Insert 1 or Insert 2 on or off separately for each pattern. The
+  setting is under FX, on the Insert page, in SCALE's list as THIS PATTERN.
+- **Recording a player.** When the arp, strum or random player is on, recording writes what the player plays, and
+  those steps play back exactly as you heard them.
+- **Seeds you can see, type and hold.** The random player's phrase comes from two four-digit seeds, one for the
+  notes and one for the rhythm, and the Players page shows both. You can type either seed or both. KNOB BANK holds
+  both seeds, one of them or neither, and KNOB BANK with < or > steps back through the last 16.
+- **Dice you can hold.** The rest of a track's chance (step chance, random tricks, jumps, bends, ratchets and
+  jitter) rolls from a four-digit code on each loop. KNOB BANK on the Steps page holds that code, so every loop rolls
+  the same way, and < and > go back to the rolls of earlier loops.
+- **Band seeds.** RANDOMIZE PRESETS and new projects show the seed of the band they made, and BAND FROM SEED makes
+  that band again.
+- **Six more kits.** Corduroy, Tweed, Flannel, Lurex, Chiffon and Gingham come with five one-shots made for them.
+- **Everything is saved with the project.** Seeds, dice and holds are kept in the project, and the project still
+  opens on an FM-1.
 
-**How LOOM-837 differs from LOOM-8**, in short:
+## How LOOM-837 differs from LOOM-8
 
-- On-screen names follow the SMK-37's panel, and a few controls work differently. K4 on Steps and Bar steps
-  through sounds. BT held opens the MIDI settings. Help cards can be switched off.
-- The user sample bank is 132 KB, against LOOM-8's 200 KB. LOOM-8's own sounds take about 109 KB of it, which
-  leaves about 21 KB for your own samples.
-- Samples are loaded with `tools/loom_samples.py`. LOOM-8's web samples page is made for the FM-1.
-- Six more kits (Corduroy, Tweed, Flannel, Lurex, Chiffon, Gingham) and five one-shots made for them.
-- There is no MIDI in on the TRS jack, no headphone switch and no SD card.
+- The screen uses the names on the SMK-37's panel, and a few controls work differently. K4 steps through sounds and
+  kits on the Steps, Bar and kit PARA pages. Holding BT opens the MIDI settings, and the help cards can be switched
+  off.
+- The user sample bank holds 132 KB, compared with LOOM-8's 200 KB. LOOM-8's own sounds take about 109 KB of it,
+  which leaves about 21 KB for your own samples.
+- Samples are loaded with `tools/loom_samples.py`, because LOOM-8's web Samples page is made for the FM-1.
+- There is no MIDI input on the TRS jack, no headphone switch and no SD card.
 
-SMK37.md's "Differences from LOOM-8" lists them all.
+The "Differences from LOOM-8" section of SMK37.md lists all of them.
 
-**Read [SMK37.md](SMK37.md)** for the controls table, how each feature works, building and installing, and the way
-back to the stock firmware. The [LOOM-8 manual](docs/MANUAL.md) covers everything else; read it with SMK37.md's
-controls table, since the manual names the FM-1's controls.
+**Read [SMK37.md](SMK37.md)** for the table of controls, how each feature works, how to build and install
+LOOM-837, and how to go back to the stock firmware. The [LOOM-8 manual](docs/MANUAL.md) covers everything else.
+Read it alongside SMK37.md's table of controls, since the manual uses the FM-1's names for them.
 
-The FM-1 build in this repository is unchanged: it is byte-identical to upstream LOOM-8's.
+The FM-1 build in this repository is unchanged, and it is byte-identical to upstream LOOM-8's.
 
 ---
 
