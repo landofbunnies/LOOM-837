@@ -69,6 +69,24 @@ Hold OCTAVE- and OCTAVE+ at power-on for the hardware calibration (each button a
   jitter groove) rolls from a four-digit code, a new one each loop. On SEQ's Steps and Bar, a tap of KNOB BANK holds
   it (lit): each loop rolls the same; another tap frees it. KNOB BANK held, < and > step back and on through the
   loops' codes. The project keeps each track's seeds, dice and holds; an FM-1 plays it from its own.
+- **Six more kits**, after Twill in a kit track's SELECT list. Each is built from the drum models, so none takes
+  room in the sample bank:
+
+  | Kit | Style |
+  | --- | --- |
+  | Corduroy | 808-style: a long, deep kick, long tuned toms, cowbell, a "hey" |
+  | Tweed | dusty boom-bap: a crushed kick, a rim on the clap's key, a wood knock, LOOM-8's vinyl |
+  | Flannel | hand percussion: a felt kick, a slap, shaken hats, a finger snap, congas, a paper hit, a knock |
+  | Lurex | electro: a swept kick, a noisy snare, laser toms, a sub drop, an FM zap |
+  | Chiffon | soft: a quiet kick and snare, brushed hats, mellow tones, a reverse-cymbal swell, a long bell |
+  | Gingham | jungle: a tight kick, a high cracking snare, a ghost snare, a ride, a "hey" |
+
+  Keys 1-11 keep the default kit's roles (kick, snare, hat, open hat, clap, low tom, high tom, conga, shaker,
+  string, fm), so a pattern plays sensibly on any kit.
+- **Five one-shots** made for these kits from scratch (`tools/smk_oneshots.py`, no recordings): hey, swell,
+  subdrop, knock and paper, in `smk37/sounds/`. The kits play them as user samples 1-5, so load them in that order
+  (Install, below). Until they are loaded, those keys are silent. They take about 16 KB of the bank, which leaves
+  about 4.5 KB free. Any of them can also be played from the sample engine.
 - RANDOMIZE PRESETS and a new project say their band's seed; PATCH's list BAND FROM SEED makes that band again from
   one typed.
 
@@ -164,6 +182,15 @@ python3 tools/loom_samples.py info           # what the bank holds: "... and LOO
 ```
 
 Without them, a sample's picture says "install the sounds: samples page"; on the SMK-37 that means this command.
+
+LOOM-837's one-shots, for its six kits (this replaces the samples in the bank; LOOM-8's sounds are added after them):
+
+```
+python3 tools/loom_samples.py load smk37/sounds/hey.wav%16k smk37/sounds/swell.wav%16k smk37/sounds/subdrop.wav%11k smk37/sounds/knock.wav%16k smk37/sounds/paper.wav%16k
+```
+
+To add your own samples later, list these five first and yours after them, so the kits still find theirs as
+user 1-5.
 `python3 tools/loom_samples.py load my.wav` loads your own samples (the factory set added after them); run the
 tool without arguments for the rest.
 

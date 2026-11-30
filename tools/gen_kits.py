@@ -12,6 +12,7 @@ kit's kick on C or G, the toms on G and C, the bells on C or G). Volumes balance
 its first 50 ms against Loom's kick (the kick level with it, the snare and clap 2-3 dB under, the toms 4, the
 percussion 8, the bells 9, the hats 10-12, the noise 14), measured in the host simulator."""
 import math
+import os
 import sys
 
 # drumline.h's model numbers (saved by number: never renumber)
@@ -241,6 +242,83 @@ SLOTS = {                                                              # each ki
 SLOT_DB = {"Nylon": [3, 4, 0, 1], "Elastane": [-5, -6, -6, -7], "Wire": [1, 0, 0, 0], "Burlap": [3, 4, -1, 2],
            "Sequin": [2, 7, -1, 1], "Frayed": [1, -7, 0, -8], "Denim": [3, 4, -7, 0], "Linen": [7, 4, 1, 3],
            "Velvet": [-7, 4, -8, -9], "Twill": [3, 4, -8, 0]}
+# LOOM-837, the SMK-37 build only (BOARD=smk37: the FM-1's kits.h stays LOOM-8's): six more kits after Twill, their
+# levels by role as above. Some keys play LOOM-837's one-shots (tools/smk_oneshots.py: user 1..5, loaded in that
+# order; an empty slot plays nothing) or LOOM-8's vinyl
+if os.environ.get("BOARD", "").lower().replace("-", "") == "smk37":
+    def usr(n, pitch=64, **key):                                       # user sample n: SMP_NFACT (17) + n - 1
+        return dict(model=M["sample"], knobs=[16 + n, pitch, 0, 0], **key)
+    HEY, SWELL, SUBDROP, KNOCK, PAPER = 1, 2, 3, 4, 5
+    VINYL = dict(model=M["sample"], knobs=[11, 64, 0, 0])            # (the factory set's vinyl)
+    KITS += [
+        ("Corduroy", [                            # 808-style: a long, deep kick, long tuned toms, a ticking hat
+            x("xkick", 31, 85, 20, 35, 0, 0, drive=15, db=-2),
+            x("xsnare", 50, 28, 45, 40, 70, 0, db=8),
+            hat(x("xhat", 84, 4, 85, 22, 92, 12), db=13, pan=56),
+            hat(x("xhat", 80, 26, 70, 22, 92, 12), db=7, pan=72),
+            x("xclap", tone=70, decay=35, db=11),
+            x("xtom", 43, 60, 30, 25, 0, 0, db=0, pan=48),
+            x("xtom", 50, 55, 30, 25, 0, 0, db=1, pan=80),
+        ]),
+        ("Tweed", [                               # dusty boom-bap: a crushed kick, a dull hat, a rim on the clap's key
+            sophie("kick", 33, 0.3, 20, 8, 6, 45, 45, db=-1),
+            x("xsnare", 48, 26, 50, 30, 40, 10, db=8),
+            hat(x("xhat", 76, 6, 35, 22, 92, 10), db=11, pan=58),
+            hat(x("xhat", 72, 28, 30, 22, 92, 10), db=5, pan=72),
+            x("xrim", 67, 12, 70, 20, 10, db=4),
+            x("xtom", 43, 30, 40, 20, 10, 10, db=0, pan=48),
+            x("xtom", 50, 28, 40, 20, 10, 10, db=1, pan=80),
+        ]),
+        ("Flannel", [                             # hand percussion: a felt kick, a slap, shaken hats, a snap, congas
+            x("xkick", 38, 30, 20, 20, 5, 0, drive=10, db=3),
+            x("xsnare", 55, 18, 40, 20, 30, 0, db=9),
+            hat(x("xnoise", tone=85, decay=4), db=4, pan=56),
+            hat(x("xnoise", tone=80, decay=14), db=2, pan=72),
+            x("xclap", tone=95, decay=8, db=12),
+            sophie("boom", 50, 0.3, 25, 20, 5, 30, 0, db=-5, pan=48),
+            sophie("boom", 57, 0.22, 25, 20, 5, 30, 0, db=-5, pan=80),
+        ]),
+        ("Lurex", [                               # electro: a swept kick, a noisy snare, laser toms
+            x("xkick", 33, 45, 50, 90, 5, 20, drive=40, db=-1),
+            x("xsnare", 52, 24, 70, 60, 80, 20, db=8),
+            hat(x("xhat", 86, 2, 95, 22, 92, 12), db=13, pan=56),
+            hat(x("xhat", 82, 18, 90, 22, 92, 12), db=8, pan=72),
+            x("xclap", tone=85, decay=20, drive=50, db=11),
+            x("xtom", 43, 30, 70, 90, 0, 40, db=0, pan=48),
+            x("xtom", 52, 26, 70, 90, 0, 40, db=1, pan=80),
+        ]),
+        ("Chiffon", [                             # soft: a quiet kick and snare, brushed hats, mellow tones
+            x("xkick", 36, 35, 15, 15, 0, 0, drive=5, db=2),
+            x("xsnare", 50, 22, 30, 15, 50, 0, db=10),
+            hat(x("xnoise", tone=70, decay=5), db=2, pan=56),
+            hat(x("xnoise", tone=65, decay=20), db=0, pan=72),
+            x("xclap", tone=55, decay=30, db=13),
+            sophie("pipe", 48, 0.8, 25, 20, 10, 0, 0, db=-8, pan=48),
+            sophie("pipe", 55, 0.7, 25, 20, 10, 0, 0, db=-8, pan=80),
+        ]),
+        ("Gingham", [                             # jungle: a tight kick, a high cracking snare, a ghost snare
+            x("xkick", 38, 24, 45, 30, 20, 10, drive=30, db=3),
+            sophie("shard", 41, 0.2, 60, 70, 20, 30, 0, db=-1),
+            hat(x("xhat", 86, 5, 90, 22, 92, 20), db=12, pan=58),
+            hat(x("xhat", 82, 24, 70, 22, 92, 20), db=6, pan=72),
+            sophie("fuse", 43, 0.14, 55, 70, 18, 28, 20, db=-10),
+            x("xtom", 48, 22, 76, 40, 10, 12, db=2, pan=50),
+            x("xtom", 55, 20, 76, 40, 10, 12, db=3, pan=78),
+        ]),
+    ]
+    SLOTS.update({                                                     # (conga, shaker, string, fm keys)
+        "Corduroy": [x("xtom", 60, 20, 40, 30, 0, 0), x("xnoise", tone=95, decay=5), x("xfm", 77, 22, 45, 10, 0, 20),
+                     usr(HEY)],                                         # (a cowbell on the string's key)
+        "Tweed": [usr(KNOCK), dict(VINYL), sophie("pipe", 48, 0.4, 25, 25, 10, 0, 40), clang("boom", 46, 0.1, 35, 30, 20, 0)],
+        "Flannel": [x("xtom", 64, 14, 75, 15, 0, 0), usr(PAPER), sophie("pipe", 55, 0.6, 35, 25, 10, 0, 0), usr(KNOCK, 60)],
+        "Lurex": [x("xrim", 72, 10, 85, 60, 5), x("xnoise", tone=100, decay=3, drive=50), usr(SUBDROP),
+                  x("xfm", 60, 16, 70, 80, 0, 70)],                     # (the fm key a zap)
+        "Chiffon": [x("xtom", 60, 30, 30, 10, 0, 0), x("xnoise", tone=75, decay=6), usr(SWELL), x("xfm", 79, 60, 76, 30, 0, 35)],
+        "Gingham": [x("xrim", 76, 10, 80, 30, 5), x("xnoise", tone=92, decay=5), x("xhat", 96, 40, 90, 22, 92, 30),
+                    usr(HEY, 66)],                                      # (a ride on the string's key)
+    })
+    SLOT_DB.update({"Corduroy": [3, 4, 0, 4], "Tweed": [2, 4, -8, 2], "Flannel": [3, 4, -8, 2], "Lurex": [4, 4, -2, 1],
+                    "Chiffon": [3, 6, 0, 1], "Gingham": [4, 4, 1, 4]})
 KITS = [(name, keys[:7] + [dict(k, db=d) for k, d in zip(SLOTS[name], SLOT_DB[name])]) for name, keys in KITS]
 assert all(len(keys) == 11 and len(name) <= 11 for name, keys in KITS)
 

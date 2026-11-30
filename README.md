@@ -35,6 +35,7 @@ loading presets from a computer.
 - The user sample bank is 132 KB, against LOOM-8's 200 KB. LOOM-8's own sounds take about 109 KB of it, which
   leaves about 21 KB for your own samples.
 - Samples are loaded with `tools/loom_samples.py`. LOOM-8's web samples page is made for the FM-1.
+- Six more kits (Corduroy, Tweed, Flannel, Lurex, Chiffon, Gingham) and five one-shots made for them.
 - There is no MIDI in on the TRS jack, no headphone switch and no SD card.
 
 SMK37.md's "Differences from LOOM-8" lists them all.
