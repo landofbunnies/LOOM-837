@@ -32,7 +32,7 @@ Every hint, help card and message on the SMK-37 names the control printed on its
 | KNOB BANK | the page's next page, and back (lit while there). On ARP's pages with the random player, and on SEQ's Steps and Bar: the holds (below) |
 | FADER BANK | the faders' bank: A T1-T4 levels, B T5-T8 levels, C sends to FX I, D sends to FX II (lit when not A) |
 | K1 | MASTER (the header shows a volume bar while it turns) |
-| K2 / K3 / K4 | SELECT / ALGORITHM / PRESETS. On SEQ's Steps and Bar, K4 steps through the track's sounds (a kit track: the kits, each loaded as it comes; also on a kit's PARA pages) and K5 picks the pattern (on BRAIN and PUNCH, which have no sounds, K4 does nothing there) |
+| K2 / K3 / K4 | SELECT / ALGORITHM / PRESETS. On SEQ's Steps and Bar, K4 steps through the track's sounds (a kit track: the kits, each loaded as it comes; also on a kit's PARA pages) and K5 picks the pattern (on COND and THROW, which have no sounds, K4 does nothing there) |
 | K5-K8 | KNOB 1-4 |
 | 16 pads | the 16 white keys' jobs: steps, scenes, save slots, throws, tiles; pad 1-8 the top row. Lit in the track's colour |
 | keys F3-G5 | the FM-1's keys, with velocity. They always play: where the FM-1's white key would be a tile, the pad is |
@@ -110,7 +110,7 @@ Everything not listed here works as LOOM-8's manual describes it.
 - Names on the screen are the SMK-37's printed names, not the FM-1's.
 - K4 on SEQ's Steps and Bar steps through the track's sounds. On LOOM-8, PRESETS there picks the pattern, and steps
   through sounds only with SEQ held. On the SMK-37, K5 picks the pattern, as KNOB 1 does on LOOM-8, so K4 is not
-  needed for it. On BRAIN and PUNCH, K4 does nothing on those pages.
+  needed for it. On COND and THROW, K4 does nothing on those pages.
 - On a kit track's Steps and Bar, K4 steps through the kits (LOOM-8's, the six below, then your saved ones), each
   loaded as it comes, starting from the track's own kit; undo brings the last one back. On LOOM-8, PRESETS there picks the drum key to edit; on the
   SMK-37 the black keys and SEQ held + the keys do that. With a step held, K4 still steps through that step's sounds.
