@@ -4136,15 +4136,21 @@ static void act_kit(int k)
     say("KIT", t);
 }
 #if BOARD_SMK37
-/* the SMK-37: K4 on a kit track's Steps and Bar, the kits in turn (the factory kits, then the saved ones, an empty slot
- * skipped), each loaded as it comes, as SCALE's KIT loads it (undo brings the last back) */
+/* the SMK-37: K4 on a kit track's Steps and Bar, the kits in turn from the track's own (the kit its name says; Loom when
+ * none does: the factory kits, then the saved ones, an empty slot skipped), each loaded as it comes, as SCALE's KIT loads
+ * it (undo brings the last back) */
 static void smk_kit_step(int d)
 {
-    uint8_t img[KIT_LEN];
-    int k = ui.pick_kit % NKITS;
+    const char *nm = proj.trk[sel_trk()].name;
+    int k = 0;
+    for (int i = 0; i < NKITS; i++)
+        if (i < NFKITS ? name_is(kit_name(i), nm) : user_kit_name[i - NFKITS][0] && name_is(user_kit_name[i - NFKITS], nm)) {
+            k = i;
+            break;
+        }
     for (int i = 0; i < NKITS; i++) {
         k = (k + d + NKITS) % NKITS;
-        if (k < NFKITS || kit_load(k - NFKITS, img) >= 0)
+        if (k < NFKITS || user_kit_name[k - NFKITS][0])
             break;
     }
     ui.pick_kit = (uint8_t)k;

@@ -112,7 +112,7 @@ Everything not listed here works as LOOM-8's manual describes it.
   through sounds only with SEQ held. On the SMK-37, K5 picks the pattern, as KNOB 1 does on LOOM-8, so K4 is not
   needed for it. On BRAIN and PUNCH, K4 does nothing on those pages.
 - On a kit track's Steps and Bar, K4 steps through the kits (LOOM-8's, the six below, then your saved ones), each
-  loaded as it comes; undo brings the last one back. On LOOM-8, PRESETS there picks the drum key to edit; on the
+  loaded as it comes, starting from the track's own kit; undo brings the last one back. On LOOM-8, PRESETS there picks the drum key to edit; on the
   SMK-37 the black keys and SEQ held + the keys do that. With a step held, K4 still steps through that step's sounds.
 - BT held for about a second opens Setup's MIDI settings. LOOM-8 has no shortcut for them.
 - Setup's HELP CARDS turns the help cards off. LOOM-8 has no such setting.
