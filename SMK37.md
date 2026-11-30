@@ -211,6 +211,20 @@ smk37/verify_fm1.sh                          # checks that the FM-1 build is byt
 If you change anything in `base/` or `base/bsp/`, run `smk37/save_patches.sh` to save the changes back into
 `smk37/patches/`.
 
+## Testing
+
+`tests/run_tests.sh` runs LOOM-8's own tests against the FM-1 build. `smk37/run_tests.sh` builds the simulator for
+the SMK-37 and runs two sets of scenarios on it. The first set is LOOM-8's own scenarios. In the SMK-37 simulator, a
+script's white key presses the pad in the same place, because the pads do every job of the FM-1's white keys, so
+those scenarios exercise the SMK-37's code without any changes. A few of them check things that the SMK-37 does
+differently on purpose, such as its button names and its seeded new projects. The script lists those with the
+reason for each and skips them. The second set is in `smk37/tests/` and covers the SMK-37's own controls and
+features: the kits on K4, SEQ held on the PARA pages, the pads' colours, the faders and their banks, the outer keys,
+the keybed, the wheels, BT held, the dice and seed holds, and inserts per pattern.
+
+The simulator cannot test the hardware itself, such as how the pads look, how the keys feel, or how the sounds
+sound. `smk37/TEST-PLAN.md` covers those on the keyboard.
+
 ## Install
 
 **Make a full flash backup first**, as described in section 3 of fm1-to-smk37's docs/02-update-and-recovery.md.

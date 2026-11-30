@@ -1,0 +1,41 @@
+# K4 on a kit track steps through the kits, starting from the track's own: on Steps and on the PARA pages. Undo brings
+# the track's kit back. A new project's T1 is named "kit", which matches no kit, so the list starts from Loom.
+wait 300
+listen
+expect trk 1
+tap SEQ
+expect page Steps
+turn PRESET 1
+said KIT Nylon
+turn PRESET -1
+said KIT Loom
+turn PRESET 1
+said KIT Nylon
+press HOME
+tap REC
+release HOME
+said UNDO T1 sound
+expect name1 107
+# a kit's PARA pages: K4 the kits too, and the page stays
+tap EDIT
+expect page Engine
+turn PRESET 1
+said KIT Nylon
+expect page Engine
+# there, a pad writes the key shown on its step; with SEQ held, the pads only play the kit and nothing is written,
+# and SEQ's release keeps the PARA page
+pad 5
+wait 50
+said step 5 on
+expect note 1 1 5 1
+press SEQ
+pad 3
+wait 20
+release SEQ
+wait 50
+expect drumhits >0
+expect note 1 1 3 0
+expect page Engine
+# a quick tap of SEQ still goes to Steps
+tap SEQ
+expect page Steps

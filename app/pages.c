@@ -2852,12 +2852,17 @@ static void page_footer(char *t)
             s_cat(t, ui.chord_pool ? "KEYS the pool|SEQ exit" : "KEYS the chord|SEQ exit");
         else if (ui.len_key && (ui.held >> (ui.len_key - 1) & 1u))
             s_cat(t, "let go: length|KNOBS both steps");
+#if BOARD_SMK37                                   /* (the SMK-37: PARA CHORD FX NOTE REPEAT does not fit beside the rest) */
+#define HELD_LOCK "EDIT etc. lock"
+#else
+#define HELD_LOCK "EDIT ENV FX LFO lock"
+#endif
         else if (ui.held && is_drum(trk))
-            s_cat(t, "BLACK sounds|ARP tricks|EDIT ENV FX LFO lock");
+            s_cat(t, "BLACK sounds|ARP tricks|" HELD_LOCK);
         else if (ui.held & (ui.held - 1u))
-            s_cat(t, "WHITE more steps|ARP tricks|EDIT ENV FX LFO lock|SEQ notes");
+            s_cat(t, "WHITE more steps|ARP tricks|" HELD_LOCK "|SEQ notes");
         else if (ui.held)
-            s_cat(t, "WHITE length|ARP tricks|EDIT ENV FX LFO lock|SEQ notes");
+            s_cat(t, "WHITE length|ARP tricks|" HELD_LOCK "|SEQ notes");
         else if (ui.rec_armed)
             s_cat(t, "KEYS write|OCT skip, back|REC+OCT clear|REC done");
         else if (seq.rec || seq.rec_wait)

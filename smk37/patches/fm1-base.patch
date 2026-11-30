@@ -474,6 +474,155 @@ index 2cda95a..64691a4 100644
  #ifndef FM1B_TRS
  #define FM1B_TRS 1
  #endif
+diff --git a/host/plat_host.c b/host/plat_host.c
+index 3753220..6e659d7 100644
+--- a/host/plat_host.c
++++ b/host/plat_host.c
+@@ -267,6 +267,26 @@ static int lights_glow;
+ uint32_t plat_ms(void) { return now_ms; }
+ uint32_t plat_buttons(void) { return held_btn | mirror_in_buttons(); }   /* (+ the host's: the mirror's remote) */
+ uint32_t plat_keys(void) { return held_keys | mirror_in_keys(); }
++#if BOARD_SMK37
++/* the M-Vave SMK-37's own controls, as a script sets them (pad, padpress, padrelease, outer, fader, pitchwheel,
++ * modwheel; expect rgbN reads pad N's colour) */
++static uint32_t host_pads, host_pad_hit, host_outer, host_pad_led[SMK_NPADS];
++static int host_fader[4], host_pitch, host_mod;
++uint32_t plat_keys_outer(void) { return host_outer; }
++int plat_key_vel(int key) { (void)key; return 100; }
++uint32_t plat_pads(void) { return host_pads; }
++uint32_t plat_pad_hits(void) { uint32_t h = host_pad_hit; host_pad_hit = 0; return h; }
++int plat_pad_vel(int pad) { (void)pad; return 100; }
++int plat_pad_pressure(int pad) { return pad >= 0 && pad < SMK_NPADS && (host_pads >> pad & 1u) ? 64 : 0; }
++void plat_pad_rgb(int pad, uint32_t rgb)
++{
++    if (pad >= 0 && pad < SMK_NPADS)
++        host_pad_led[pad] = rgb & 0xFFFFFFu;
++}
++int plat_fader(int f) { return f >= 0 && f < 4 ? host_fader[f] : 0; }
++int plat_wheel_pitch(void) { return host_pitch; }
++int plat_wheel_mod(void) { return host_mod; }
++#endif
+ static uint32_t plat_remote_keys(void) { return 0; }   /* (the device's remote control: the script is this one's) */
+ int32_t plat_enc(int role)
+ {
+@@ -2715,7 +2735,11 @@ static void run_ms(uint32_t ms)
+ 
+ /* ---------------------------------------------------------- script --- */
+ static const char *const BTN_N[NB] = {"FX", "SEL", "ENV", "LFO", "EDIT", "GLO", "HOME", "SAVE", "ARP", "SEQ",
+-                                      "PLAY", "REC", "OCT-", "OCT+"};
++                                      "PLAY", "REC", "OCT-", "OCT+"
++#if BOARD_SMK37
++                                      , "KNOBBANK", "FADERBANK", "<", ">"
++#endif
++                                      };
+ static const char *const ENC_N[NE] = {"SELECT", "ALGO", "PRESET", "K1", "K2", "K3", "K4"};
+ 
+ static int find_name(const char *const *t, int n, const char *s)
+@@ -2779,6 +2803,11 @@ static int expect(const char *what, const char *val)
+     if (usbh_expect(what, &got))                /* the USB host's device (usbh, usbh_in, usbh_out, usbh_clocks) */
+         ;
+     else
++#if BOARD_SMK37
++    if (!strncmp(what, "rgb", 3) && atoi(what + 3) >= 1 && atoi(what + 3) <= SMK_NPADS)   /* rgbN: pad N's colour, 0xRRGGBB */
++        got = (int)host_pad_led[atoi(what + 3) - 1];
++    else
++#endif
+     if (!strcmp(what, "store_writes"))
+         got = (int)store_writes;
+     else if (!strcmp(what, "restarts"))            /* plat_restart's since the start */
+@@ -3231,9 +3260,36 @@ int main(int argc, char **argv)
+             if (cmd[0] != 'p')
+                 held_btn &= ~(1u << i);
+             run_ms(cmd[0] == 't' ? 40 : 2);
+-        } else if (!strcmp(cmd, "key") || !strcmp(cmd, "tapkey")) {
++        } else if (!strcmp(cmd, "key") || !strcmp(cmd, "tapkey")
++#if BOARD_SMK37
++                   || !strcmp(cmd, "kb") || !strcmp(cmd, "tapkb")
++#endif
++                   ) {
+             int k = key_of(a);
+             int down = cmd[0] == 't' || !strcmp(b, "down");
++#if BOARD_SMK37
++            /* the SMK-37: a white key (wN) is pad N, which does every job of the FM-1's white key, so the FM-1's
++             * scripts drive the pads; kb / tapkb are the keybed's keys themselves */
++            if (a[0] == 'w' && (!strcmp(cmd, "key") || !strcmp(cmd, "tapkey"))) {
++                int n = atoi(a + 1) & 15;
++                if (down) {
++                    host_pads |= 1u << n;
++                    host_pad_hit |= 1u << n;
++                } else
++                    host_pads &= ~(1u << n);
++                if (cmd[0] == 't') {
++                    run_ms(60);
++                    host_pads &= ~(1u << n);
++                    run_ms(30);
++                } else
++                    run_ms(2);
++                continue;
++            }
++            if (!strcmp(cmd, "kb"))
++                strcpy(cmd, "key");
++            else if (!strcmp(cmd, "tapkb"))
++                strcpy(cmd, "tapkey");
++#endif
+             uint32_t vel = (uint32_t)atoi(cmd[0] == 't' ? b : c), press = (uint32_t)atoi(cmd[0] == 't' ? "" : d);
+             (void)vel;
+             (void)press;
+@@ -3254,6 +3310,54 @@ int main(int argc, char **argv)
+             } else {
+                 run_ms(2);
+             }
++#if BOARD_SMK37
++        } else if (!strcmp(cmd, "pad") || !strcmp(cmd, "padpress") || !strcmp(cmd, "padrelease")) {   /* pad N: 1..16 */
++            int n = atoi(a) - 1;
++            if (n < 0 || n >= SMK_NPADS) {
++                printf("line %d: no pad %s\n", lineno, a);
++                return 2;
++            }
++            if (cmd[3] != 'r') {
++                host_pads |= 1u << n;
++                host_pad_hit |= 1u << n;
++            }
++            if (!cmd[3])
++                run_ms(60);
++            if (cmd[3] != 'p')
++                host_pads &= ~(1u << n);
++            run_ms(cmd[3] ? 2 : 30);
++        } else if (!strcmp(cmd, "outer")) {          /* outer I down|up|tap: outer key I, 1..10 (C3 .. E3, G#5 .. C6) */
++            int n = atoi(a) - 1;
++            if (n < 0 || n >= SMK_NOUTER) {
++                printf("line %d: no outer key %s\n", lineno, a);
++                return 2;
++            }
++            if (strcmp(b, "up"))
++                host_outer |= 1u << n;
++            if (!strcmp(b, "tap") || !b[0])
++                run_ms(60);
++            if (strcmp(b, "down"))
++                host_outer &= ~(1u << n);
++            run_ms(30);
++        } else if (!strcmp(cmd, "fader")) {          /* fader F V: FADER F (1..4) to V (0..127), moved there in steps */
++            int f = atoi(a) - 1, v = atoi(b);
++            if (f < 0 || f > 3) {
++                printf("line %d: no fader %s\n", lineno, a);
++                return 2;
++            }
++            while (host_fader[f] != v) {
++                host_fader[f] += v > host_fader[f] ? (v - host_fader[f] > 8 ? 8 : v - host_fader[f])
++                                                   : (host_fader[f] - v > 8 ? -8 : v - host_fader[f]);
++                run_ms(10);
++            }
++            run_ms(20);
++        } else if (!strcmp(cmd, "pitchwheel")) {     /* pitchwheel V: -8192 .. 8191 (0 at rest) */
++            host_pitch = atoi(a);
++            run_ms(20);
++        } else if (!strcmp(cmd, "modwheel")) {       /* modwheel V: 0 .. 127 */
++            host_mod = atoi(a);
++            run_ms(20);
++#endif
+         } else if (!strcmp(cmd, "strum")) {          /* strum A B [MS]: a finger across the white keys */
+             int x = atoi(a), y = atoi(b), gap = c[0] ? atoi(c) : 25, s = y >= x ? 1 : -1;
+             for (;; x += s) {
 diff --git a/include/plat.h b/include/plat.h
 index fcca4ff..f8ee217 100644
 --- a/include/plat.h
@@ -552,7 +701,7 @@ index fcca4ff..f8ee217 100644
  #define PLAT_DATA_OK(off, n) (plat_in((off), (n), PLAT_DATA_LO, PLAT_DATA_HI) || \
                                plat_in((off), (n), PLAT_XDATA0_LO, PLAT_XDATA0_HI) || \
 diff --git a/tools/build.py b/tools/build.py
-index 2d755a7..5d42584 100755
+index 2d755a7..2d7d047 100755
 --- a/tools/build.py
 +++ b/tools/build.py
 @@ -456,6 +456,24 @@ SDK_SHA256 = {
@@ -687,6 +836,20 @@ index 2d755a7..5d42584 100755
      if v in (None, ""):
          if CONF.get("app_clear_end") is not None:
              raise SystemExit("fm1.toml app_clear_end needs app_end (it is what an install of this app's bigger slot "
+@@ -2111,11 +2144,11 @@ def build_host():
+     out.mkdir(parents=True, exist_ok=True)
+     exe = out / (STEM + "_host")                  # NAME_host; NAME-usb_host with --no-ble
+     inc_dirs = [f"-I{d}" for d in (SRC / "device", SRC / "include", SRC / "lib", APP, GEN, *(APP / d for d in CONF.get("include", [])))]
+-    o2_objs = o2_objects(os.environ.get("CC", "cc"), ["-O2", "-ffp-contract=off", "-std=c99", "-w", "-DPLAT_HOST", *opt_flags(), *inc_dirs],
++    o2_objs = o2_objects(os.environ.get("CC", "cc"), ["-O2", "-ffp-contract=off", "-std=c99", "-w", "-DPLAT_HOST", *opt_flags(), *board_defs(), *inc_dirs],
+                          out / "o2")
+     uac = [*usb_audio_flags(), *(f"-D{f}={os.environ[f]}" for f in ("FM1B_UAC", "FM1B_UAC_OUT") if os.environ.get(f) in ("0", "1"))]
+     cmd = [os.environ.get("CC", "cc"), "-O2", "-ffp-contract=off", "-std=c99", "-Wall", "-Wextra",
+-           "-Wno-unused-function", "-Wno-unused-parameter", "-DPLAT_HOST", *opt_flags(), f"-DFM1B_BUILD={build_id():#010x}u", *["-DFM1B_BLE=1"] * BLE, *["-DFM1B_BLE_CENTRAL=1"] * (BLE and bool(CONF.get("ble_central"))), *["-DFM1B_BT_AUDIO=1"] * bta_sim(), *(bta_mem_flags() if bta_sim() else []), *["-DFM1B_WIFI=1"] * WIFI,
++           "-Wno-unused-function", "-Wno-unused-parameter", "-DPLAT_HOST", *opt_flags(), *board_defs(), f"-DFM1B_BUILD={build_id():#010x}u", *["-DFM1B_BLE=1"] * BLE, *["-DFM1B_BLE_CENTRAL=1"] * (BLE and bool(CONF.get("ble_central"))), *["-DFM1B_BT_AUDIO=1"] * bta_sim(), *(bta_mem_flags() if bta_sim() else []), *["-DFM1B_WIFI=1"] * WIFI,
+            *wifi_own_flags(host=True),
+            *uac,
+            *(f"-I{d}" for d in (SRC / "device", SRC / "include", SRC / "lib", APP, GEN, *(APP / d for d in CONF.get("include", [])))),
 @@ -2399,8 +2432,13 @@ def build_rfm1():
  
  def main():

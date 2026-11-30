@@ -1,0 +1,56 @@
+# The SMK-37's own controls: < and > turn the page, KNOB BANK holds the dice on Steps, BT held opens the MIDI settings,
+# the faders and their banks, the outer keys on a kit, and the keybed playing notes where the pads are steps.
+wait 300
+listen
+tap SEQ
+expect page Steps
+tap >
+expect page Bar
+tap <
+expect page Steps
+# the dice: held, then free
+tap KNOBBANK
+said DICE HELD
+tap KNOBBANK
+said DICE FREE
+# the faders: bank A sets T1-T4's levels, FADER BANK steps through B, C and D and back to A
+fader 1 100
+said T1 level 100
+tap FADERBANK
+said FADERS T5-T8 levels
+fader 1 60
+said T5 level 60
+tap FADERBANK
+said FADERS sends to FX I
+tap FADERBANK
+said FADERS sends to FX II
+tap FADERBANK
+said FADERS T1-T4 levels
+# an outer key plays the kit's sound
+expect drumhits 0
+outer 1 tap
+wait 50
+expect drumhits 1
+# on a synth track's Steps page, the pads are steps but the keybed still plays
+turn ALGO 1
+expect trk 2
+kb w3 down
+wait 50
+expect voices >0
+kb w3 up
+wait 50
+said_none
+# the wheels move without trouble, and the pitch wheel at rest bends nothing
+modwheel 127
+pitchwheel 4000
+wait 100
+pitchwheel 0
+modwheel 0
+wait 100
+# BT held for about a second, then let go: Setup's MIDI settings
+press SAVE
+wait 1500
+release SAVE
+wait 100
+said MIDI SETTINGS
+expect page Setup

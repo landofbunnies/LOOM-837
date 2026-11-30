@@ -1,0 +1,22 @@
+# The pads light in the selected track's colour where a step is on, and go dark when it is taken off. A script's
+# "pad N" counts from 1 (pad 1 is the top row's first); "expect rgbN" reads pad N's colour as 0xRRGGBB.
+wait 300
+tap SEQ
+expect rgb2 0
+pad 2
+wait 100
+expect rgb2 >0
+expect rgb1 0
+expect rgb3 0
+pad 2
+wait 100
+expect rgb2 0
+# another track's steps light in its own colour
+pad 2
+wait 100
+turn ALGO 1
+expect trk 2
+pad 9
+wait 100
+expect rgb9 >0
+expect rgb2 0

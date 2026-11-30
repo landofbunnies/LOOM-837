@@ -1,0 +1,26 @@
+# LOOM-837's own features: an insert switched off for one pattern, and the random player's seeds held in turn with
+# KNOB BANK.
+wait 300
+listen
+turn ALGO 1
+expect trk 2
+tap FX
+tap SEL
+row THIS PATTERN
+tap SEL
+wait 100
+said INSERT 1 P1 off in this pattern
+tap FX
+wait 100
+tap ARP
+expect page Players
+turn K1 4
+wait 50
+tap KNOBBANK
+said SEED HOLD both held
+tap KNOBBANK
+said SEED HOLD notes held
+tap KNOBBANK
+said SEED HOLD rhythm held
+tap KNOBBANK
+said SEED HOLD off
