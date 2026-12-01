@@ -71,19 +71,45 @@ areas they cover still need a check by hand, and Part 2 includes those checks.
 
 `smk37/hw_test.py` tests the keyboard itself while it is connected by USB. It uses LOOM-8's remote control, which
 can press the buttons, turn the knobs and play the keys from F3 to G5 as a player would. It checks each result with
-the screen reader, which tells the computer in words what is on the screen. It never saves, records, writes a step
-or changes a setting. It starts and stops playback, and it leaves the keyboard stopped on SEQ's page.
+the screen reader, which tells the computer in words what is on the screen. It can also listen to the keyboard's USB
+audio and watch the pads through a camera. It never saves, records or writes a step. The only setting it changes is
+Setup's CLOCK, which it sets to send for about half a minute and then sets back. It leaves the keyboard stopped on
+SEQ's page.
 
-To run it, connect the keyboard by USB and close any other program that uses its MIDI port, such as the LOOM-8 web
-page or a DAW. Then load a busy project, because the soak at the end plays the current project. Run this command from
-the LOOM-837 folder:
+#### Running it
+
+1. Connect the keyboard by USB. Close any other program that uses its MIDI port or its audio, such as the LOOM-8 web
+   page or a DAW.
+2. Load a busy project, such as the eight-track loop from section 8 of Part 2, because the soak plays the current
+   project. Make sure that the pattern loops, so that it keeps playing for the whole soak.
+3. Leave the wheels and the controls alone while it runs.
+4. From the LOOM-837 folder, run one of these commands:
 
 ```
-py smk37/hw_test.py
+py smk37/hw_test.py                                  # every check, with a ten-minute soak
+py smk37/hw_test.py --minutes 480 --camera 0         # the overnight run: eight hours, with the camera
 ```
 
-The soak lasts ten minutes by default. `--minutes 30` makes it longer, and `--minutes 0` skips it. The script prints
-PASS or FAIL for each check and a total at the end.
+The script prints PASS, FAIL or SKIP for each check, and a total at the end. Everything it finds goes into
+`build/hw_test/` under the date and time of the run. That includes `report.txt`, which repeats what the screen showed;
+`readings.csv`, which holds every reading of the Debug page; the camera's snapshots; and the audio around any break.
+
+#### The overnight run
+
+For the overnight run, set up the camera before you start:
+
+1. Point a webcam or a phone used as a webcam straight down at the pads, close enough that the pads fill most of the
+   picture. Keep it steady, and turn off any light that shines on the pads or changes during the night.
+2. Start the script with `--camera 0`. If the first camera is the wrong one, try `--camera 1`. A window shows the
+   camera's picture. Drag a box around the sixteen pads so that its edges touch the outer edges of the outer pads,
+   and press Enter. The script remembers the box, and `--yes` reuses it next time without asking.
+3. Press Enter when the script asks, and leave it running.
+
+The soak keeps going after a failure. If the keyboard stops answering, the script opens the USB link again. If
+playback stops, it reads the crash history, notes whether there was a crash, and starts playback again. In the
+morning, `report.txt` lists every problem in the order it happened.
+
+#### What it checks
 
 | Check | What the script does, and what must happen |
 | --- | --- |
@@ -95,14 +121,20 @@ PASS or FAIL for each check and a total at the end.
 | K2 steps through the pages | On GLOBE's Mix page, K2 must step to FX I and back to Mix. |
 | The keybed plays without writing steps | The script plays all sixteen white keys and a chord on the Steps page, and the steps must not change. |
 | SEQ PLAY starts and stops playback | The Debug page must say "playing" after the first press and "stopped" after the second. |
+| The wheels read zero at rest | The Debug page reports both wheels, and both must read 0 while nobody touches them. This check guards against the stuck mod wheel that caused the warble on T4. |
 | MIDI clock, Start and Stop from the computer | The script sends MIDI Start and clock at 120 BPM, and the sequencer must start. When it sends Stop, the sequencer must stop. This needs Setup's CLOCK set to receive, which is the default. |
 | A burst of MIDI notes | The script sends about 1,500 notes on all eight channels in four seconds. The keyboard must keep answering, and no dropouts may be added. |
-| Playback soak | The script plays the project for ten minutes and reads the Debug page every five seconds. No dropouts may be added, and playback must never stop. It reports the average audio load, the highest peak, the most voices, the guard's trips and the slowest answer. |
+| The MIDI notes are heard on the tracks' USB channels | While the notes play, the script measures each track's own USB audio channel, and at least one must sound. It lists the tracks that stayed silent, which is expected for a muted or empty track. |
+| MIDI clock out is steady | The script sets CLOCK to send, plays for twenty seconds, and times every clock message. The tempo must match the project's to within half a percent, no clock may be missing, and no clock may be more than 5 ms off. Then it sets CLOCK back. |
+| The pages match the simulator's | The script walks every page of each button's group with K2, on the keyboard and in the simulator, and the pages must be the same. Groups whose pages depend on the track's type are compared only when T1 is the same type in both. This needs WSL and the simulator built with `sh smk37/run_tests.sh`. |
+| Playback soak | The script plays the project on SEQ's Steps page and, every thirty seconds, switches to the Debug page, reads it and switches back. No dropouts may be added, playback must never stop, the keyboard must always answer, and the wheels must read 0. It reports the audio load, the highest peak, the most voices, the guard's trips and the slowest answer. |
+| The USB audio has no breaks | During the soak, the script scans the master for a repeated block, a gap of silence or a held sample, and it saves the audio around each one. |
+| The pads show no stray colours | With `--camera`, the camera learns the pads' colours during the first ninety seconds of the soak. After that, a pad lit in any other colour is a failure, and the script saves a snapshot with that pad marked. |
 | No new crash was recorded | The script reads the crash history again, and it must hold no new crash. |
 
 The remote control cannot reach the pads, KNOB BANK, FADER BANK, < and >, the faders, the wheels or the outer keys,
-and the script cannot see the lights or hear the sound. It also cannot tell whether the notes that it sends over MIDI
-actually sound, so the hand tests in Part 2 still cover all of those.
+and the camera and the audio cannot tell whether a sound is pleasant or a key feels right. The hand tests in Part 2
+still cover all of those.
 
 ## Part 2: Tests on the keyboard
 
@@ -185,6 +217,11 @@ OCTAVE- and OCTAVE+ while you turn the keyboard on.
    track's Play page, and return exactly to pitch when you let go.
 3. Push the mod wheel up while holding a note. You should hear vibrato growing as the wheel goes up, and it should
    stop when the wheel returns to the bottom.
+4. Repeat the steps that caused the warble on T4. Play the project with T4's long note, press PATCH, and use K3 to
+   select T4. Then press SEQ. The note must stay steady on both pages, with no warble and no up-and-down movement.
+5. Move the mod wheel all the way up and back down a few times, and then let it rest. Press GLOBE and turn K2 to the
+   Debug page, the last one. Within a second of letting go, the page must say "mod wheel 0", and the long note must
+   stay steady. Check "pitch wheel 0" the same way after you use the pitch wheel.
 
 ### 7. The buttons and the screen
 

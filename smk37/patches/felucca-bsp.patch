@@ -33,10 +33,10 @@ index 0000000..b3a5a66
 +static void fm1_adc_init(void) {}
 diff --git a/boards/smk37/fm1_input.h b/boards/smk37/fm1_input.h
 new file mode 100644
-index 0000000..e3eaca4
+index 0000000..21c70c7
 --- /dev/null
 +++ b/boards/smk37/fm1_input.h
-@@ -0,0 +1,638 @@
+@@ -0,0 +1,646 @@
 +/* SPDX-License-Identifier: GPL-3.0-only
 + * Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments
 + * SMK-37 Pro port: Copyright (C) 2026 M. Geisler (genkigenki/makkuro)
@@ -657,22 +657,30 @@ index 0000000..e3eaca4
 +    return d > 0 ? (d - 16) * 8191 / (smk_phi - smk_pc - 16 > 0 ? smk_phi - smk_pc - 16 : 1)
 +                 : (d + 16) * 8192 / (smk_pc - smk_plo - 16 > 0 ? smk_pc - smk_plo - 16 : 1);
 +}
++/* The mod wheel's rest is learned again wherever it stays still near the bottom (within 40 counts, for ~0.4 s), in
++ * either direction, so one high reading cannot leave the resting wheel reading "up" (and the track on the screen
++ * modulated) until a restart; and the first 24 counts above the rest are a dead band */
++static int32_t smk_mlast;
++static uint32_t smk_mstill;
 +static int32_t smk_wheel_mod(void)
 +{
 +    int32_t r = fm1_in.wheel[1], v;
 +    if (!r || fm1_in.frames < 300u)
 +        return 0;
 +    if (!smk_mhi)
-+        smk_mhi = r, smk_mlo = r - 100;          /* at rest it sits at the bottom (the highest reading) */
-+    if (r > smk_mhi)
-+        smk_mhi = r;
++        smk_mhi = smk_mlast = r, smk_mlo = r - 100, smk_mstill = fm1_in.frames;   /* at rest it sits at the bottom
++                                                                                   * (the highest reading) */
++    if (r > smk_mlast + 3 || r + 3 < smk_mlast)
++        smk_mlast = r, smk_mstill = fm1_in.frames;
++    if (r > smk_mhi || (smk_mhi - r < 40 && fm1_in.frames - smk_mstill > 250u))
++        smk_mhi = r;                             /* (still, near the bottom: the rest) */
 +    if (smk_mhi - r >= 40)
 +        smk_marm = 1;
 +    if (!smk_marm)
 +        return 0;
 +    if (r < smk_mlo)
 +        smk_mlo = r;
-+    v = (smk_mhi - 10 - r) * 127 / (smk_mhi - 10 - smk_mlo > 0 ? smk_mhi - 10 - smk_mlo : 1);
++    v = (smk_mhi - 24 - r) * 127 / (smk_mhi - 24 - smk_mlo > 0 ? smk_mhi - 24 - smk_mlo : 1);
 +    return v < 0 ? 0 : v > 127 ? 127 : v;
 +}
 diff --git a/boards/smk37/fm1_lcd_hw.h b/boards/smk37/fm1_lcd_hw.h

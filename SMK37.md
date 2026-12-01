@@ -162,7 +162,9 @@ The controls table above lists every control. These are the differences in how t
 - Holding BT for about a second opens Setup's MIDI settings. LOOM-8 has no shortcut for them.
 - Setup's HELP CARDS setting turns the help cards off. LOOM-8 has no such setting.
 - The pads, the faders, the extra keys and the two wheels belong to the SMK-37, and the controls table describes
-  them. The mod wheel adds vibrato.
+  them. The mod wheel adds vibrato to the track on the screen and raises that track's LFO amount towards the top,
+  and the saved amount comes back when the wheel returns to rest. GLOBE's Debug page reports both wheels, and each
+  must read 0 at rest.
 - The start screen reads "LOOM-837", with "LOOM-8 by charlesvestal" and "for SMK-37s" beneath it.
 
 ### Features that LOOM-8 does not have

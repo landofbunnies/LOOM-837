@@ -5532,6 +5532,12 @@ static void sp_main(void)
         sp_int((int)eng_guard_count);
         sp_cat(", dropouts ");
         sp_int((int)plat_xruns());
+#if BOARD_SMK37
+        sp_cat(", mod wheel ");                  /* (smk37/hw_test.py: both read 0 at rest) */
+        sp_int(plat_wheel_mod());
+        sp_cat(", pitch wheel ");
+        sp_int(plat_wheel_pitch());
+#endif
     }
 }
 static int sp_list(void) { return lst.open && lst.n && !ui.card; }

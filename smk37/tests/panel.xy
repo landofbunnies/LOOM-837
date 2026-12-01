@@ -54,3 +54,37 @@ release SAVE
 wait 100
 said MIDI SETTINGS
 expect page Setup
+# the Debug page reports the wheels, so that smk37/hw_test.py can check that they read 0 at rest
+tap SEL
+wait 200
+tap SEQ
+wait 200
+tap GLO
+wait 200
+expect page Mix
+turn SELECT 1
+wait 100
+turn SELECT 1
+wait 100
+turn SELECT 1
+wait 100
+turn SELECT 1
+wait 100
+turn SELECT 1
+wait 100
+turn SELECT 1
+wait 100
+turn SELECT 1
+wait 100
+turn SELECT 1
+wait 100
+turn SELECT 1
+wait 100
+expect page Debug
+where
+said mod wheel 0, pitch wheel 0
+modwheel 64
+wait 100
+where
+said mod wheel 64
+modwheel 0
