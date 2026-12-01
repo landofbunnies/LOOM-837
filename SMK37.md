@@ -171,6 +171,17 @@ The controls table above lists every control. These are the differences in how t
 
 Inserts per pattern, recording a player, seeds, dice and band seeds are LOOM-837's own. They are described above.
 
+LOOM-837 also has three more throws, on the keys that are idle on LOOM-8's Throws page. Each one acts on every track
+at once. From a track's own page, holding PATCH and pressing the key aims it at that track alone.
+
+| Key | Throw | What it does while you hold it |
+| --- | --- | --- |
+| Pad 15 | Freeze | No new notes or hits play, and the notes already sounding keep sounding. When you let go, the held notes end and the pattern carries on in time. |
+| The last black key (F#5) | Reverse | The steps play backwards from the step that is playing. When you let go, each track comes back in time, as it does after a stutter. |
+| Pad 16 | Tape stop | The pitch falls and the filter closes over about a second, as if a tape were slowing to a stop, and then the sound goes silent. When you let go, it starts again at once, in time. |
+
+Like the other throws, they work with K5's latch and can be recorded onto the THROW track's steps.
+
 ### Samples
 
 - The user sample bank holds **132 KB**, compared with 200 KB on LOOM-8's FM-1. The SMK-37's flash also has to keep

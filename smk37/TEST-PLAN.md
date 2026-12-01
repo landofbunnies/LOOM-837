@@ -53,6 +53,7 @@ key feels right, or whether a sound is pleasant. Part 2 covers those.
 | **SMK-37: kits on K4** | K4 steps through the kits on a kit's Steps and PARA pages, starting from the track's own kit; undo brings it back; on a kit's PARA pages, a pad writes a step, holding SEQ makes the pads only play, and you stay on PARA. | smk37/tests/kits |
 | **SMK-37: pad colours** | A pad lights in the track's colour when its step is on and goes dark when it is off, and another track's steps light in its own colour. | smk37/tests/pads |
 | **SMK-37: panel** | < and > turn the pages; KNOB BANK holds and frees the dice; the faders set levels, and FADER BANK steps through its four banks; an outer key plays the kit; the keybed plays notes on the Steps page; the wheels move without trouble; BT held opens the MIDI settings. | smk37/tests/panel |
+| **SMK-37: freeze, reverse and tape stop** | Pad 15, the last black key and pad 16 fire the three new throws. Freeze stops the kit's hits, reverse runs the playhead backwards and returns it in time, and tape stop lets only five hits through in a bar and lets them back when released. | smk37/tests/throws |
 | **SMK-37: its own features** | An insert is switched off for one pattern, and KNOB BANK steps the random player's seed hold through both, notes, rhythm and off. | smk37/tests/features |
 
 ### LOOM-8 scripts that the SMK-37 skips
@@ -249,6 +250,16 @@ OCTAVE- and OCTAVE+ while you turn the keyboard on.
 3. Start a new project in an empty slot and check the same things.
 4. Build a busy loop with all eight tracks playing, effects on, and the reverb and delay in use. Let it play for a
    few minutes. Listen for crackles, dropouts or stuck notes.
+5. Play that loop and press FX, then turn K2 to the last page, Throws. Hold pad 15, which is freeze. The notes that
+   are sounding must keep sounding, and nothing new may play. Let go, and the loop must carry on in time with no
+   stuck notes.
+6. Hold the last black key, F#5, which is reverse. The steps must play backwards. Let go, and the loop must come back
+   on the beat, as if it had never reversed.
+7. Hold pad 16, which is tape stop. The sound must slow down and fall in pitch over about a second and then go
+   silent. Let go, and it must start again at once, in time.
+8. Turn K5 to latch on and repeat steps 5 to 7 with single taps, which turn each throw on and off. On the Throws
+   page, the drawings of pads 15 and 16 must show "f" and "t" beneath them. While a throw is on, its key in the
+   drawing must be lit, and pads 15 and 16 must light on the keyboard as well.
 
 ### 9. Samples and wavetables
 

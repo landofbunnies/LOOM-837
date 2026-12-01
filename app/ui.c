@@ -1269,7 +1269,11 @@ static void punch_key(int k, int on)
     if (fx < 0)
         return;
     if (!glob) {
+#if BOARD_SMK37
+        if (k < 12 || PX_GLOBAL(fx))                 /* (freeze, reverse, tape stop: on the selected track) */
+#else
         if (k < 12)
+#endif
             target = trk;
         else
             fx = (fx & 15) + (punch_group_of(&seq, trk) ? PX_MEL : 0);
@@ -5222,7 +5226,11 @@ static void leds(void)
                 if ((seq.wv_live | seq.wv_rec) >> i & 1u)
                     k |= 1u << WHITE_K[i];
         if (ui.page == P_THROWS || sel_trk() == AUX_PUNCH) {   /* the throws in effect */
+#if BOARD_SMK37
+            for (i = 0; i < 27; i++) {                   /* (and the three on every track: F5, F#5, G5) */
+#else
             for (i = 0; i < 24; i++) {
+#endif
                 int fx = punch_of_key((int)i);
                 if (fx >= 0 && (fx < PX_MEL ? (eng_punch_drum >> fx & 1u) : (eng_punch_mel >> (fx - PX_MEL) & 1u)))
                     k |= 1u << i;

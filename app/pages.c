@@ -4540,7 +4540,12 @@ static void steps_head(int trk, char *nm, char *t)
     } else if (trk == AUX_PUNCH) {
         e = s_cat(t, "fx: ");
         if (ui.rem_fx && PX_VALID(ui.rem_fx - 1))
+#if BOARD_SMK37
+            s_cat(s_cat(e, PUNCH_NAME[(ui.rem_fx - 1) & 15]), PX_GLOBAL(ui.rem_fx - 1) ? " (all)" :
+                  ui.rem_fx - 1 >= PX_MEL ? " (melodic)" : " (drums)");
+#else
             s_cat(s_cat(e, PUNCH_NAME[(ui.rem_fx - 1) & 15]), ui.rem_fx - 1 >= PX_MEL ? " (melodic)" : " (drums)");
+#endif
         else
             s_cat(e, "play a key on EDIT first");
         return;
@@ -4673,8 +4678,16 @@ static void draw_steps_as(void)
                 int fx = st->note[0] - 1;
                 /* the effect in capitals (no descender to meet the line under it), three letters, over its group */
                 static const char *const PX_CELL[NPUNCH] = {"MUT", "STU", "REP", "ECH", "BLD", "FLR", "JMB", "WBL",
-                                                            "PAN", "OCT", "CHP", "RNG"};
+                                                            "PAN", "OCT", "CHP", "RNG"
+#if BOARD_SMK37
+                                                            , "FRZ", "REV", "TAP"
+#endif
+                };
                 const char *a = PX_VALID(fx) ? PX_CELL[(fx & 15) % NPUNCH] : "?", *b = PX_VALID(fx) && fx >= PX_MEL ? "mel" : "drm";
+#if BOARD_SMK37
+                if (PX_VALID(fx) && PX_GLOBAL(fx))
+                    b = "all";
+#endif
                 text_c(x + ST_MID, y + ST_L1, st_font(a), a, fg);
                 text_c(x + ST_MID, y + ST_L2, st_font(b), b, dim);
             } else {                                 /* notes: two lines, each one name (they never fit two a line) */
@@ -6014,7 +6027,11 @@ static void draw_punch(void)
         int fx = punch_of_key(WHITE_K[k]);
         int on = fx >= 0 && (fx < PX_MEL ? (dm >> fx & 1u) : (mm >> (fx - PX_MEL) & 1u));
         cv_round(x, 40, 13, 60, 2, on ? K_NOW : fx < 0 ? K_PANEL : K_PANEL2);
+#if BOARD_SMK37
+        if (fx >= 0 && (k < 7 || k >= 14)) {         /* the drum octave's initials, and pads 15 and 16's: f t */
+#else
         if (fx >= 0 && k < 7) {                      /* the drum octave's initials: m s r e b f j */
+#endif
             char ini[2] = {PUNCH_NAME[fx & 15][0], 0};
             text_c(x + 6, 102, &FONT_XS, ini, K_DIM);
         }

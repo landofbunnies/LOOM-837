@@ -1,0 +1,54 @@
+# LOOM-837's three throws on every track (pad 15, the last black key, pad 16): freeze holds the notes sounding and
+# stops new ones, reverse plays the steps backwards and comes back in time, and tape stop slows the sound to silence
+# and lets nothing new through until it is let go.
+wait 300
+hits 1 1 1 xxxxxxxxxxxxxxxx
+notes 2 1 1 0.5 100 C3
+notes 2 1 9 0.5 100 E3
+# freeze: the kit's hits stop while it is held
+tap PLAY
+expect playing 1
+wait 20
+throw freeze on perc
+wait 900
+expect drumhits 1
+throw freeze off perc
+wait 400
+expect drumhits >1
+# reverse: from where the playhead is, the steps go backwards
+tap PLAY
+tap PLAY
+bars 0.5
+expect step 1 6
+throw reverse on perc
+bars 0.25
+expect step 1 4
+throw reverse off perc
+bars 0.25
+expect step 1 14
+# tape stop: within half a bar the hits stop (5 get through in a bar, not 16), and they come back when it is let go
+tap PLAY
+tap PLAY
+bars 0.5
+expect drumhits 27
+throw tape_stop on perc
+bars 1
+expect drumhits <34
+throw tape_stop off perc
+bars 0.5
+expect drumhits >36
+# the keys and the masks: pad 15 is freeze, the last black key reverse, pad 16 tape stop
+punch 24 on
+wait 20
+expect punch_drum 4096
+punch 24 off
+punch 25 on
+wait 20
+expect punch_drum 8192
+punch 25 off
+punch 26 on
+wait 20
+expect punch_drum 16384
+punch 26 off
+wait 20
+expect punch_drum 0

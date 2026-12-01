@@ -45,9 +45,21 @@ enum { SEQ_CLK_INTERNAL, SEQ_CLK_SEND, SEQ_CLK_RECEIVE, SEQ_NCLK };
  * slice tracks), 16..27 = the upper
  * (melodic tracks). On the FM-1 the lower octave is keys F3..E4, the upper F4..E5 (F5, F#5, G5 idle). */
 #define NPUNCH_FX 32
+#if BOARD_SMK37
+/* LOOM-837: three more on the FM-1's idle keys, F5, F#5 and G5 (on the SMK-37 pad 15, the last black key and pad
+ * 16), each on every track at once (bits 12..14 only: fx_on ignores the octave for them; PX_GLOBAL):
+ *   freeze     no new notes or hits, and the notes sounding hold (their note-offs wait for the let-go)
+ *   reverse    the steps play backwards from the step playing; let go and the track comes back in time (as a loop)
+ *   tape stop  the pitch falls and the filter closes over about a second, to silence; let go and it starts again */
+#define NPUNCH 15
+enum { PX_MUTE, PX_STUTTER, PX_REPEAT, PX_ECHO, PX_BUILD, PX_FLOOR, PX_JUMBLE, PX_WARBLE, PX_PAN, PX_OCTAVE,
+       PX_CHOP, PX_RING, PX_FREEZE, PX_REVERSE, PX_TAPE };
+#define PX_GLOBAL(fx) (((fx) & 15) >= PX_FREEZE)
+#else
 #define NPUNCH 12
 enum { PX_MUTE, PX_STUTTER, PX_REPEAT, PX_ECHO, PX_BUILD, PX_FLOOR, PX_JUMBLE, PX_WARBLE, PX_PAN, PX_OCTAVE,
        PX_CHOP, PX_RING };
+#endif
 #define PX_MEL 16                     /* + PX_* = the melodic octave's bit */
 #define PX_VALID(fx) ((fx) >= 0 && (fx) < NPUNCH_FX && ((fx) & 15) < NPUNCH)   /* a real bit: 0..11, 16..27 */
 extern const char *const PUNCH_NAME[NPUNCH];          /* "mute", "stutter", ... */
@@ -151,6 +163,10 @@ typedef struct {                      /* one track's runtime (interrupt only) */
     uint8_t loop_from, loop_span;
     uint16_t loop_pass, loop_grid_pass;   /* at the punch-in: the pass count, and the grid's pass (loop_release) */
     uint16_t echo_gain;               /* the loop's velocity, Q8 (echo: x 0.7 a pass) */
+#if BOARD_SMK37
+    uint8_t rev_on;                   /* the reverse throw runs: the steps go backwards (loop_pass, loop_grid_pass
+                                       * kept as a loop's, for the way back in time) */
+#endif
     uint8_t stall_kind;               /* SC_PULSE or SC_HOLD while stall > 0 */
     uint8_t stall_p;                  /* the trick's step (a pulse plays it again) */
     uint8_t jump_to;                  /* the jump component's next step, 0xFF none */

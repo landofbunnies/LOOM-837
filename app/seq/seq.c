@@ -96,7 +96,11 @@ static const uint8_t ARP_NUM[NARPSPD] = {6, 4, 3, 8, 2, 3, 4, 1, 2, 1, 1, 1},
                      ARP_DEN[NARPSPD] = {1, 1, 1, 3, 1, 2, 3, 1, 3, 2, 3, 4};
 
 const char *const PUNCH_NAME[NPUNCH] = {"mute", "stutter", "repeat", "echo", "build", "floor", "jumble",
-                                        "warble", "pan", "octave", "chop", "ring"};
+                                        "warble", "pan", "octave", "chop", "ring"
+#if BOARD_SMK37
+                                        , "freeze", "reverse", "tape stop"
+#endif
+};
 /* an octave's keys in chromatic order (F F# G G# A A# B C C# D D# E) to their effect */
 static const uint8_t KEY2PX[12] = {PX_MUTE, PX_WARBLE, PX_STUTTER, PX_PAN, PX_REPEAT, PX_OCTAVE, PX_ECHO,
                                    PX_BUILD, PX_CHOP, PX_FLOOR, PX_RING, PX_JUMBLE};
@@ -117,6 +121,10 @@ const uint16_t BRAIN_SCALE[NBS] = {
 
 int punch_of_key(int key)
 {
+#if BOARD_SMK37
+    if (key >= 24 && key < 27)
+        return PX_FREEZE + (key - 24);           /* F5, F#5, G5: freeze, reverse, tape stop (every track) */
+#endif
     if (key < 0 || key >= 24)
         return -1;
     return KEY2PX[key % 12] + (key >= 12 ? PX_MEL : 0);
@@ -127,6 +135,10 @@ int punch_key_of(int fx)
     int k;
     if (!PX_VALID(fx))
         return -1;
+#if BOARD_SMK37
+    if (PX_GLOBAL(fx))
+        return 24 + (fx & 15) - PX_FREEZE;
+#endif
     for (k = 0; k < 12; k++)
         if (KEY2PX[k] == (fx & 15))
             return k + (fx >= PX_MEL ? 12 : 0);
@@ -324,7 +336,11 @@ static int fx_on(const seq_t *s, int t, int px)
     uint32_t b;
     if (t >= NTRK)
         return 0;
+#if BOARD_SMK37
+    bit = px + (PX_GLOBAL(px) ? 0 : grp_oct(s, t));
+#else
     bit = px + grp_oct(s, t);
+#endif
     b = 1u << bit;
     if (s->punch_seq & b)
         return 1;
@@ -1962,6 +1978,9 @@ static void resync(seq_t *s, int t)
     tr->stall = 0;
     kit_rt_clear(s, t);
     tr->loop_on = 0;
+#if BOARD_SMK37
+    tr->rev_on = 0;
+#endif
     tr->off_q8 = 0;
     tr->jump_to = (uint8_t)(loop_from(tp) + k % len);
     {   /* timed from the next sixteenth, whose time is exact (a track's step 1 is always on a sixteenth) */
@@ -2004,6 +2023,9 @@ static void track_reset(seq_t *s, int t)
     tr->jump_to = 0xFF;
     tr->bq_go = 0xFF;
     tr->loop_on = 0;
+#if BOARD_SMK37
+    tr->rev_on = 0;
+#endif
     tr->ramp_deg = 0;
     skip_clear(tr);
     tr->sub_to_next = NEVER;
@@ -2073,6 +2095,18 @@ static int next_pos(seq_t *s, int t, int *wrapped, int commit)
         }
         return n;
     }
+#if BOARD_SMK37
+    if (t < NTRK && tr->rev_on) {                     /* the reverse throw: the step before, round the loop */
+        int f, e;
+        pat_loop(tpat(s, t), &f, &e);
+        n = p - 1;
+        if (n < f || n >= e) {
+            n = e - 1;
+            *wrapped = 1;
+        }
+        return n;
+    }
+#endif
     return loop_after(tpat(s, t), p, wrapped);
 }
 
@@ -3498,7 +3532,11 @@ static void brain_key_in(seq_t *s, int note, int on, const seq_sink_t *o)
 /* a punch key: the bit moved to its target's octave; recorded into the PUNCH track while rec is on */
 static void punch_in(seq_t *s, int fx, int on, int tgt)
 {
+#if BOARD_SMK37
+    if (tgt >= 0 && tgt < NTRK && !PX_GLOBAL(fx))
+#else
     if (tgt >= 0 && tgt < NTRK)
+#endif
         fx = (fx & 15) + grp_oct(s, tgt);
     if (!PX_VALID(fx))
         return;
@@ -3583,7 +3621,11 @@ static void loop_release(seq_t *s, int t)
 /* the punch state: the engine's masks, and the loops and fills starting or ending on each track */
 static void punch_update(seq_t *s, const seq_sink_t *o)
 {
+#if BOARD_SMK37
+    uint32_t u = s->punch_keys | s->punch_seq, d = u & 0x7FFFu, m = u >> 16 & 0xFFFu;   /* (d: the three global too) */
+#else
     uint32_t u = s->punch_keys | s->punch_seq, d = u & 0xFFFu, m = u >> 16 & 0xFFFu;
+#endif
     int t;
     if (d != s->punch_sent_d || m != s->punch_sent_m) {
         s->punch_sent_d = d;
@@ -3597,6 +3639,12 @@ static void punch_update(seq_t *s, const seq_sink_t *o)
                 s->t[t].loop_on = 0;
                 loop_release(s, t);
             }
+#if BOARD_SMK37
+            if (s->t[t].rev_on) {
+                s->t[t].rev_on = 0;
+                loop_release(s, t);
+            }
+#endif
             s->t[t].fill_on = 0;
         }
         return;
@@ -3620,6 +3668,21 @@ static void punch_update(seq_t *s, const seq_sink_t *o)
             tr->loop_on = 0;
             loop_release(s, t);
         }
+#if BOARD_SMK37
+        if (fx_on(s, t, PX_REVERSE)) {
+            if (!tr->rev_on) {        /* the punch-in: the passes kept for the way back in time, as a loop's */
+                tr->rev_on = 1;
+                if (!tr->loop_on) {
+                    tr->loop_pass = tr->pass;
+                    tr->loop_grid_pass = (uint16_t)(grid_index(s, t, 0) / (uint32_t)loop_len(tpat(s, t)));
+                }
+            }
+        } else if (tr->rev_on) {
+            tr->rev_on = 0;
+            if (!tr->loop_on)
+                loop_release(s, t);
+        }
+#endif
         if (fl) {
             int kind = fx_on(s, t, PX_BUILD) ? 1 : fx_on(s, t, PX_FLOOR) ? 2 : 3;
             if (!tr->fill_on && is_slice(s, t))
@@ -3700,6 +3763,9 @@ static void do_stop(seq_t *s, const seq_sink_t *o)
         tr->sub_to_next = NEVER;
         tr->stall = 0;
         tr->loop_on = 0;
+#if BOARD_SMK37
+        tr->rev_on = 0;
+#endif
         tr->fill_on = 0;
         kit_rt_clear(s, t);
         if (tr->bend_on) {

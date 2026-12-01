@@ -591,12 +591,32 @@ static void pump_drum(int trk, int sound, int vel)
 #ifdef PLAT_HOST
 static uint32_t host_drum_hits, host_note_ons;
 #endif
+#if BOARD_SMK37
+/* LOOM-837's freeze and tape stop throws (seq.h PX_FREEZE, PX_TAPE), per track from seq_punch_mask in perf_tick.
+ * Freeze: no new notes or hits, and the note-offs wait (eng_frz_held) until the let-go releases the track's voices.
+ * Tape stop: eng_tape 0..1 rises over TAPE_DOWN s while held (the speed 1 - eng_tape: the pitch falls by its log, the
+ * filter closes, silence near the end; no new notes past TAPE_NEW) and falls back over TAPE_UP s when let go */
+#define TAPE_DOWN 0.9f
+#define TAPE_UP 0.06f
+#define TAPE_NEW 0.6f
+static uint8_t eng_frz[NTRK], eng_frz_held[NTRK];
+static float eng_tape[NTRK];
+static int tape_cents(int t)                           /* the tape's pitch now: 1200 log2(speed), -4800 at the most */
+{
+    float r = 1.0f - eng_tape[t];
+    return eng_tape[t] <= 0.0f ? 0 : r < 0.0625f ? -4800 : (int)(1200.0f * fm_log2f(r));
+}
+#endif
 static void s_note_on(void *x, int trk, int note, int vel, int glide_ms, uint32_t tag)
 {
     (void)x;
     PROF_T(pn);
     if (trk < 0 || trk >= NTRK || eng_drum[trk])
         return;
+#if BOARD_SMK37
+    if (eng_frz[trk] || eng_tape[trk] > TAPE_NEW)
+        return;
+#endif
     DSP_FAR(synth_note_on)(SY, trk, note, vel, glide_ms, tag);   /* (in RAM: tools/size_fns.py RAM_SETS) */
 #ifdef PLAT_HOST
     host_note_ons++;                                   /* (the host's load model: a note's set-up) */
@@ -621,6 +641,12 @@ static void s_note_off(void *x, int trk, uint32_t tag)
 {
     (void)x;
     PROF_T(pn);
+#if BOARD_SMK37
+    if (trk >= 0 && trk < NTRK && eng_frz[trk]) {
+        eng_frz_held[trk] = 1;                         /* (the let-go releases it) */
+        return;
+    }
+#endif
     if (trk >= 0 && trk < NTRK && !eng_drum[trk])
         synth_note_off(SY, trk, tag);
     PROF_ADD(PR_NOTE, pn);
@@ -632,6 +658,11 @@ static void s_drum(void *x, int trk, int sound, int vel, int pitch_semi, int sho
     PROF_T(pn);
     if (trk < 0 || trk >= NTRK || !eng_drum[trk] || sound < 0 || sound >= NDRUM)
         return;
+#if BOARD_SMK37
+    if (eng_frz[trk] || eng_tape[trk] > TAPE_NEW)
+        return;
+    pitch_semi += (tape_cents(trk) - 50) / 100;        /* (the tape's pitch on the hits it lets through) */
+#endif
     drumline_hit(DL(trk), sound, vel, pitch_semi + glfo_kit_semis(trk, sound), short_gate, long_tail || perf_tail[trk]);
 #ifdef PLAT_HOST
     host_drum_hits++;                                  /* (the host's load model: a hit's own cost) */
@@ -647,6 +678,12 @@ static void s_drum_off(void *x, int trk, int sound)    /* the key or the step en
     (void)x;
     if (trk < 0 || trk >= NTRK || !eng_drum[trk] || sound < 0 || sound >= NDRUM)
         return;
+#if BOARD_SMK37
+    if (eng_frz[trk]) {
+        eng_frz_held[trk] = 1;
+        return;
+    }
+#endif
     drumline_release(DL(trk), sound);
 }
 static void s_pan(void *x, int trk, int pan)           /* the player's pan offset (the arp's stereo), -64..64 */
@@ -976,6 +1013,34 @@ static void perf_tick(uint32_t n)
         perf_tail[t] = (uint8_t)tail;
         perf_mute[t] = (uint8_t)mute;
         perf_pan[t] = p->pan;
+#if BOARD_SMK37
+        {
+            uint32_t pm = seq_punch_mask(&seq, t);
+            int fz = (int)(pm >> PX_FREEZE & 1u), tp = (int)(pm >> PX_TAPE & 1u), c;
+            if (eng_frz[t] && !fz && eng_frz_held[t]) {   /* freeze let go: the held notes end */
+                if (drum)
+                    for (int k = 0; k < NDRUM; k++)
+                        drumline_release(DL(t), k);
+                else
+                    synth_all_off(SY, t);
+                eng_frz_held[t] = 0;
+            }
+            eng_frz[t] = (uint8_t)fz;
+            if (fz) {
+                p->long_tail = 1;                          /* (the drums' tails ring on) */
+                perf_tail[t] = 1;
+            }
+            eng_tape[t] += (float)n / 44100.0f * (tp ? 1.0f / TAPE_DOWN : -1.0f / TAPE_UP);
+            eng_tape[t] = eng_tape[t] < 0.0f ? 0.0f : eng_tape[t] > 1.0f ? 1.0f : eng_tape[t];
+            if (eng_tape[t] > 0.0f) {
+                c = p->pitch_c + tape_cents(t);
+                p->pitch_c = (int16_t)(c < -6000 ? -6000 : c);
+                p->cut = (int16_t)(-(int)(eng_tape[t] * 110.0f));
+                if (eng_tape[t] > 0.92f)
+                    p->mute |= 1u;
+            }
+        }
+#endif
         if (drum && dl_punch_hp[t] != (uint8_t)filt) {    /* the drumline's filter follows the punch state */
             dl_punch_hp[t] = (uint8_t)filt;
             dl_filter_update(t);
