@@ -309,3 +309,27 @@ The automated tests skip these on the SMK-37, so they need a check by hand.
 Play and edit normally for at least thirty minutes in one sitting, using as many pages as you can. The keyboard
 should never freeze, restart or crash. If it does, write down what you were doing just before, and let me know.
 LOOM-837 keeps a record of crashes, which can help find the cause.
+
+### 14. What LOOM-8 0.21 to 0.23 added
+
+These came from Charles's updates in December 2026. The simulator tests cover them, but nobody has tried them on
+the keyboard yet.
+
+1. Flash with the full installer, so that the resources are written too. Then pick Jacquard on a synth track and
+   play it. It should sound as before; silence would mean the resources are missing.
+2. Hold the lowest C of the keybed and the G# near the top together, then let go of the C first and the G# second.
+   Both notes should stop. Try the same with a chord playing on the conductor. (This checks the stuck-note fix that
+   only the SMK-37 needs.)
+3. Put a slice sound on a track: press PARA, press SCALE, pick ENGINE and turn K3 to slice. Load one of your
+   samples, set K6 to custom, and turn K2 to reach the Slices page. Hold a keybed key to pick the slice it plays, press OCTAVE+ to split it and OCTAVE- to merge it, and
+   check that the hint at the bottom fits on the screen.
+4. On the Song page, press SCALE and set RISER on a slot. A noise riser should build into that slot when the song
+   reaches it.
+5. On the Song page, hold SEQ and press SEQ PLAY. The bars before the slot you picked and its first two bars should
+   loop until you stop.
+6. Hold a step and turn K7 past the A:B choices to FILL. That step should play only in the bar before a scene
+   change.
+7. On a track's PARA page, press SCALE and set MIDI CHANNEL. A MIDI monitor should show the track's notes on that
+   channel.
+8. Type a band seed (PATCH, then SCALE, then BAND FROM SEED). The message should now read "BAND" and the four digits,
+   with "K5-K8, then SCALE" beside it, and nothing cut off.

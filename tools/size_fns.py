@@ -39,7 +39,7 @@ SRC = Path(__file__).resolve().parents[1]
 SIZE_FILES = ["app/ui.c", "app/pages.c", "app/project.c", "app/lz.c", "app/samples.c", "app/gfx_loom.c", "app/app.c",
               "app/plat_loom.c", "base/device/panel.c", "base/device/main_fm1.c", "base/device/gfx.c",
               "base/device/storage.c", "base/bsp/chip/ota.c", "base/device/announce.c", "base/device/backup.c",
-              "app/engine.c"]   # (engine.c 2026-11-27: its main-loop side; the render and what the audio reaches stay)
+              "app/engine.c", "app/cuts.c"]   # (engine.c 2026-11-27: its main-loop side; the render and what the audio reaches stay)
 # (voice_chunk and voice_subblock left it 2026-11-14: a voice's set-up every 64 / 16 samples, 16 % and 7 % of its time
 # on the FM-1; at -O2 the voices -4 % (pop's both cores 47.1 -> 45.3 %), 2.35 KB of flash)
 # (seq.c's and pattern.c's per-step and per-note code joined 2026-11-14: the six demo songs on the FM-1 the same within
@@ -54,7 +54,8 @@ COLD = {
                  "fx_clear", "master_clear", "coef_ms", "master_pump_ms", "fx_pick_slot",
                  "master_memory", "fx_lags", "master_filter_hz", "master_filter_db"],
     "dsp/sample.c": ["smp_user_scan", "fact_init", "smp_bank_crc", "smp_name",
-                     "smp_entry", "smp_user_bytes", "smp_user_attach"],   # (the samples page's, the boot's)
+                     "smp_entry", "smp_user_bytes", "smp_user_attach", "cuts_ok",
+                     "cuts_edit"],   # (the samples page's, the boot's)
     "dsp/digisophie.c": ["ds_voice_init"],
     "dsp/d909.c": ["d909_start", "d9_biquad_set", "d9_shape_prep", "d9_env_exp", "d909_res_ok"],
     "dsp/bass303.c": ["bass303_init", "rat_coeffs", "bq_low_shelf", "bq_lowpass", "bass303_set", "env_tables",
@@ -73,7 +74,8 @@ COLD = {
                     # LFO's destination once a block)
                     "wt_value", "tartan_voices", "tp_info", "preset_sound", "preset_first",
                     # (the engine's questions once a block: a kit's slots, a split's readiness; the pages' slice, grains)
-                    "synth_kit_slots", "synth_split_ready", "synth_slice_now", "synth_tulle_grains",
+                    "synth_kit_slots", "synth_split_ready", "synth_slice_now", "synth_slice_at", "slc_newest",
+                    "synth_tulle_grains",
                     # (2026-11-27: the mod envelopes' set-up, once a block a track, and their targets' questions)
                     "me_prepare", "me_coef", "menv_target_ok", "menv_target_par", "menv_targets", "menv_def",
                     "menv_defaults",

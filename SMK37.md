@@ -196,6 +196,11 @@ Like the other throws, they work with K5's latch and can be recorded onto the TH
   the FM-1's bank, and the SMK-37 refuses what they send. Use `tools/loom_samples.py` instead, as described below. It
   finds the SMK-37's bank by itself, and its `build`, `syx` and `extract` commands take a `--smk37` option. The
   Presets page works just as it does on the FM-1.
+- For the same reason, you set a sample's custom slice points on the keyboard's Slices page rather than on LOOM-8's
+  Samples web page. The Slices page works as it does on the FM-1: hold a key on the keybed to pick the slice it plays,
+  then press OCTAVE+ to split it or OCTAVE- to merge it.
+- One sample can be at most about 72 KB, because the bank is split across three areas of flash and a sample must fit
+  in one of them. That is about 35 seconds at 4000 Hz.
 
 ### Hardware
 
@@ -252,7 +257,9 @@ python3 base/tools/fm1_install.py app/build-smk37-elite/loom-smk37-elite.fwsc
 ```
 
 The installer also writes the resources, which are in `loom-smk37-elite-res.bin` beside the package and hold the
-909 cymbals and the large type. Other updaters install only the package. If you use one of them, Setup will say
+909 cymbals, the large type's letters and Jacquard's wavetables. Since LOOM-8 0.21, the resources must match the
+firmware, so install them with every update; without them, Jacquard has no wavetables to play. Other updaters
+install only the package. If you use one of them, Setup will say
 "909 cymbals: missing: reinstall", and you can write the resources with
 `python3 base/tools/fm1_resources.py app/build-smk37-elite/loom-smk37-elite-res.bin`. That command needs Python with
 `pip install mido python-rtmidi`, and the keyboard must be connected by USB and stopped.

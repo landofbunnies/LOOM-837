@@ -50,10 +50,31 @@ run() {   # run NAME SCRIPT
     fi
 }
 
+# LOOM-8's slice scenarios load sample banks laid out for the FM-1 (tests/run_tests.sh makes them in build/gen/), which
+# the SMK-37's smaller bank refuses. smk37/test_banks.py makes the same banks in the SMK-37's layout, and the scenarios
+# run with their paths pointed there. Its long sample is 30 s rather than 60 s (it must fit one of the bank's windows),
+# so the two start times that slicesedge.xy reads from it are half of LOOM-8's (27.00 s, rounded, and 3.021 s). On
+# the Slices page the SMK-37 has its own hint, because its OCTAVE+ and OCTAVE- names are longer. trackcuts.xy runs every list action, and on the SMK-37
+# RANDOMIZE PRESETS asks before it changes the sounds ("NEW SOUNDS ON T2 TO T8?"), so PATCH answers no before the
+# scenario saves.
+PY="${PYTHON:-python3}"
+"$PY" smk37/test_banks.py build/gen/smk37 > /dev/null || { echo "TESTS FAILED (smk37/test_banks.py)"; exit 1; }
+SMK_EDITS='s#build/gen/cuts_#build/gen/smk37/cuts_#g
+s#^said slice 11 of 11, start 54.01 s$#said slice 11 of 11, start 27.00 s#
+s#^said start 6.042 s$#said start 3.021 s#
+s#^said hold a key, OCT+ splits, OCT- merges. SELECT: page. PRESETS: slice.$#said hold key. OCTAVE+: split. OCTAVE-: merge. K2: page. K4: slice.#
+/^# ---- saved and loaded (other values in RAM before each restart/a\
+tap HOME\
+wait 100'
+
 for s in tests/scenarios/*.xy; do
     n=$(basename "$s" .xy)
     if known "$n"; then
         continue
+    fi
+    if grep -q 'build/gen/cuts_' "$s"; then
+        sed "$SMK_EDITS" "$s" > "$OUT/smk-$n.xy"
+        s="$OUT/smk-$n.xy"
     fi
     run "loom8-$n" "$s"
 done
@@ -62,9 +83,10 @@ for s in smk37/tests/*.xy; do
 done
 # every page, engine and type through the layout audit, in normal and in large type (as tests/run_tests.sh does), so
 # that text which the SMK-37's longer button names push over the edge is caught
-PY="${PYTHON:-python3}"
 mkdir -p build/gen
-"$PY" tools/layout_sweep.py build/gen/smk_layout_sweep.xy
+# (with the SMK-37's test banks, and without holding BT on the Slices page: BT held alone opens Setup's MIDI settings)
+"$PY" tools/layout_sweep.py build/gen/smk_layout_sweep.xy &&
+    sed -i -e "s#build/gen/cuts_#build/gen/smk37/cuts_#g" -e "/^press SAVE$/d" -e "/^release SAVE$/d" build/gen/smk_layout_sweep.xy
 "$PY" -c "import sys; s = open(sys.argv[1]).read(); open(sys.argv[2], 'w').write(s.replace('wait 300\\n', 'wait 300\\nlarge 1\\n', 1))" \
     build/gen/smk_layout_sweep.xy build/gen/smk_layout_sweep_large.xy
 run layout-sweep build/gen/smk_layout_sweep.xy

@@ -57,9 +57,15 @@ extern const uint8_t SC_DEFAULT[NSC];      /* pulse 3 (= 4), hold 3, multiply 1,
 #define SK_VAL(n, mode) ((uint8_t)(((mode) << 4) | (n)))
 
 /* a step's condition: 0 always; 1..99 that chance in %; COND_AB + k = the A:B cycle k (X0X's order
- * 1:2 2:2 1:3 2:3 3:3 1:4 ... 8:8: on the A-th of every B passes of the pattern) */
+ * 1:2 2:2 1:3 2:3 3:3 1:4 ... 8:8: on the A-th of every B passes of the pattern); COND_FILL + k only in the bar
+ * before a scene change (the song's next scene, a scene cued), COND_LAST + k only on the pattern's last pass before
+ * it, each at 100 - 25 k % (k 0..3); COND_NFILL every bar but that one. A change is seq.c to_change's */
 #define COND_AB 100
 #define COND_NAB 35
+#define COND_FILL (COND_AB + COND_NAB)
+#define COND_LAST (COND_FILL + 4)
+#define COND_NFILL (COND_LAST + 4)
+#define COND_END (COND_NFILL + 1)     /* past the last */
 
 typedef struct {
     uint8_t note[SN];                 /* MIDI notes, 0 = none (a kit track: its sounds as bits, seq.h kit_*) */
@@ -210,11 +216,20 @@ typedef struct {
     wv_step_t st[NSTEP];
 } wvpat_t;                            /* 18 bytes */
 
-typedef struct {
-    uint8_t scene;                    /* 0..15 */
-    uint8_t rep;                      /* 1..SONG_BARS bars (16 sixteenths each, whatever the patterns' lengths; a project
+typedef struct {                      /* (two bytes: the scene and the bars in their low bits, as saved before the riser;
+                                       * a project without one has the high bits 0) */
+    uint8_t scene : 5;                /* 0..NSCENE-1 */
+    uint8_t rise : 2;                 /* a riser into this slot: 0 off, 1 bar, 2 bars, 4 bars (RISE_BARS) */
+    uint8_t tail_hi : 1;              /* its tail after the slot's start (slot_tail): cut, 1 beat, 1 bar, 2 bars */
+    uint8_t rep : 7;                  /* 1..SONG_BARS bars (16 sixteenths each, whatever the patterns' lengths; a project
                                        * saved before counted track 1's spans: its value now reads as bars) */
+    uint8_t tail_lo : 1;
 } song_slot_t;
+_Static_assert(sizeof(song_slot_t) == 2, "a song slot is two bytes in the project");
+static inline int slot_tail(const song_slot_t *sl) { return sl->tail_hi << 1 | sl->tail_lo; }
+static inline void slot_tail_set(song_slot_t *sl, int v) { sl->tail_hi = (uint8_t)(v >> 1 & 1), sl->tail_lo = (uint8_t)(v & 1); }
+#define NRISE 4
+#define NTAIL 4
 
 typedef struct {
     uint8_t len;                      /* slots used, 0 = empty */
@@ -256,6 +271,16 @@ static inline int lane_mod_tgt(const lane_t *l) { return l->trk - (int)LANE_MOD;
 static inline int lane_mod_pat(const lane_t *l) { return l->pat & 7; }
 static inline int lane_glide(const lane_t *l) { return (l->pat & LANE_GLIDE) != 0; }   /* (any shape but step) */
 static inline int lane_shape(const lane_t *l) { return lane_glide(l) ? LS_LINEAR + ((l->pat & LANE_SHAPE) >> 4) : LS_STEP; }
+/* a track's own slice points (2026-11-30): one lane a track, trk LANE_CUTS + the track (past every track and MOD lane),
+ * pat 0, param LANE_CUT (past every parameter and note lane). Its values are no steps': dsp/sample.h cuts_t (the count,
+ * the sample's check, the starts). Nothing plays it as a lane, and no pattern's, step's or MOD edit matches it: engine.c
+ * engine_cuts_* alone find, write and free it. A firmware before frees it when it loads the project */
+#define LANE_CUTS 0x60u
+#define LANE_CUT 0xFFFCu
+static inline int lane_is_cuts(const lane_t *l)
+{
+    return l->trk >= LANE_CUTS && l->trk < LANE_CUTS + NTRK && l->param == LANE_CUT && !l->pat;
+}
 /* a shape over x 0..1 (its share of the way from one value to the next): ease in x^2, ease out 1 - (1 - x)^2, smooth
  * x^2 (3 - 2x), linear x */
 static inline float lane_curve(int sh, float x)

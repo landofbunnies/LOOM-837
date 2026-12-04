@@ -91,8 +91,9 @@ enum { BS_MAJOR, BS_MINOR, BS_DORIAN, BS_MIXO, BS_LYDIAN, BS_PHRYGIAN, BS_HARM_M
        BS_CHROMATIC, NBS };
 extern const char *const BS_NAME[NBS];
 extern const uint16_t BRAIN_SCALE[NBS];
-int brain_shift(int note, int key, int scale, int degree, int mode);   /* the note moved `degree` scale steps
-                                                                        * (mode: TP_BRAIN 1 diatonic, 2 transpose) */
+int brain_shift(int note, int key, int scale, int degree, int mode, int snap);   /* the note moved `degree` scale
+                                               * steps (mode: TP_BRAIN 1 diatonic, 2 transpose); snap: diatonic at
+                                               * degree 0 puts the note in the scale too (the conductor's SNAP) */
 int scale_step(int note, int key, int scale, int steps);               /* a note `steps` degrees along the scale */
 int scale_snap(int note, int key, int scale);                          /* the nearest scale note (ties go down) */
 
@@ -245,6 +246,7 @@ typedef struct {                      /* a player (per track; the arp's clock ru
     uint32_t sroll_tag;               /* TAG_STEP | the step's: a note's tag adds its index */
     uint32_t sent[4];                 /* the MIDI notes on out on the track's channel (bit note): their offs follow
                                        * them, MIDI OUT turned off meanwhile or not */
+    uint8_t sent_ch;                  /* the channel they went out on (a channel changed: they end there first) */
 } player_t;
 
 typedef struct {
@@ -306,6 +308,14 @@ typedef struct {
     volatile uint8_t req_scene;       /* seq_set_scene: apply now, 0xFF none */
     volatile uint32_t kq[32];         /* the keys from the main loop, played in the interrupt */
     volatile uint8_t kq_w, kq_r;
+#if BOARD_SMK37
+#define NHEARD 64                     /* (the SMK-37: its 37 keys and the octave shift span more than 32 notes) */
+#else
+#define NHEARD 32
+#endif
+    uint8_t heard[NHEARD];            /* (interrupt) a key of the FM-1's: the note its press played, through the
+                                       * conductor (by note % 32: its 27 keys differ), which its release ends; the
+                                       * Slices page selects by it */
     uint8_t quiet;                    /* (interrupt) a key from MIDI in, or its player, is playing: no MIDI notes on */
     uint32_t six_to_next;             /* samples to the next sixteenth, Q8 */
     uint32_t bar_six;                 /* sixteenths since the bar count started */
@@ -313,6 +323,12 @@ typedef struct {
     uint8_t bar16;                    /* the sixteenth of the bar, 0..15 */
     uint8_t countin_six;
     uint8_t bar_fresh;                /* the bar count just restarted: the next sixteenth is not a bar's end */
+    uint16_t to_change;               /* sixteenths to the next scene change, this one counted (0 none): FILL, LAST */
+    volatile uint8_t rise_kind;       /* the riser (a song slot's RISE and TAIL): 0 none, 1 rising, 2 its tail */
+    volatile uint16_t rise_at, rise_len;   /* the sixteenths of it gone (this one's start) and its length */
+    volatile uint8_t cl_on, cl_slot, cl_lead;   /* looping a change (seq_loop_change): on, the song's slot it goes
+                                       * into, the bars before it */
+    uint8_t cl_left;                  /* the loop's bar lines to come before it jumps back */
     uint8_t ext_six;                  /* external clock: ticks into the sixteenth */
     uint8_t brain_seen[4];            /* the BRAIN track's E1..E4 last read */
     uint32_t punch_sent_d, punch_sent_m;
@@ -370,6 +386,10 @@ void seq_start(seq_t *s, int from_start);
 void seq_start_at(seq_t *s, int trk, int step);   /* from the top, but from track trk's step (0..): every track from
                                                   * the step it would be on then, in its loop */
 void seq_stop(seq_t *s);
+/* looping a change: the song from lead bars (2 / 4 / 8) before slot k's start to CL_AFTER bars after it, again and
+ * again (each pass a start from there: the notes held end, the effects' tails ring on); seq_stop ends it */
+#define CL_AFTER 2
+void seq_loop_change(seq_t *s, int k, int lead);
 void seq_continue(seq_t *s);
 void seq_ext_clock(seq_t *s);                  /* one 24-ppqn tick */
 void seq_cue_scene(seq_t *s, int scene, int at_end);   /* at the next bar line, or at the end of track 1's

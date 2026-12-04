@@ -414,14 +414,14 @@ static uint8_t smk_seed_d[4], smk_seed_trk;
 static void smk_seed_show(void)
 {
     char a[24];
-    s_cat(a, smk_seed_mode == 2 ? "BAND SEED " : smk_seed_mode == 1 ? "NOTES " : smk_seed_mode == 3 ? "RHYTHM " : "BOTH ");
+    s_cat(a, smk_seed_mode == 2 ? "BAND " : smk_seed_mode == 1 ? "NOTES " : smk_seed_mode == 3 ? "RHYTHM " : "BOTH ");
     for (int i = 0; i < 4; i++) {
         char *e = a;
         while (*e)
             e++;
-        e[0] = (char)('0' + smk_seed_d[i]), e[1] = i < 3 ? ' ' : 0, e[2] = 0;
+        e[0] = (char)('0' + smk_seed_d[i]), e[1] = 0;   /* ("BAND 7004": the header has room for no spaces) */
     }
-    say(a, "KNOBS digits, SEL sets, HOME back");
+    say(a, "KNOBS, then SEL");                /* ("K5-K8, then SCALE": the header has room for no more; PATCH leaves) */
     ui.msg_until = plat_ms() + 60000u;
 }
 static void smk_seed_open(int mode)

@@ -475,6 +475,7 @@ void project_defaults(void)
     int t, k;
     uint8_t *z = (uint8_t *)&proj, keep = proj.magic == PROJ_MAGIC;   /* (a project before it: the FM-1's settings
                                                                      * carried over; at the first start, none) */
+    engine_cuts_refs(0);                                  /* (the lanes are about to go: project_apply finds the new ones) */
     if (keep)
         project_device_get();
     for (k = 0; k < (int)sizeof proj; k++)
@@ -598,10 +599,18 @@ static int settings_valid(settings_t *s)
     return 1;
 }
 
+/* the most a lane's value on track trk's parameter p is set to when it is past the range (slices: 32, never custom) */
+static int lane_top(int trk, int p)
+{
+    const uint8_t *par = proj.trk[trk].par;
+    return trk < NTRK && p == TP_E2 ? tp_auto_hi(p, par[TP_ENGINE])   /* (an FX track's TP_ENGINE is no engine) */
+                                    : tp_info_par(p, par)->hi;
+}
 /* the patterns came from the flash whole (CRC): only the fields the sequencer indexes with are
  * clamped, so a stray value never reaches past an array */
 static void patterns_clamp(void)
 {
+    uint32_t cuts = 0;                                /* the tracks with slice points (bits) */
     int t, p, k;
     for (t = 0; t < NSEQT; t++)
         for (p = 0; p < NPATT; p++) {
@@ -624,20 +633,28 @@ static void patterns_clamp(void)
                     s->comp = SC_NONE;
                 if (s->comp2 >= NSC)
                     s->comp2 = SC_NONE;
-                if (s->cond >= COND_AB + COND_NAB)
+                if (s->cond >= COND_END)
                     s->cond = 0;
             }
         }
     for (k = 0; k < NLANE; k++) {
         lane_t *l = &pats.lane[k];
+        if (l->used && lane_is_cuts(l)) {            /* a track's slice points: one lane a track, points some sample can
+                                                      * use (the bank may change: any sample) */
+            smp_pts_t pt = {l->val, l->val[0]};
+            if ((cuts >> (l->trk - LANE_CUTS) & 1u) || !cuts_valid(pt, SMP_NMAX))
+                l->used = 0;
+            else
+                cuts |= 1u << (l->trk - LANE_CUTS);
+            continue;
+        }
         if (l->used && lane_is_mod(l)) {             /* a MOD lane: its target a track's parameter or the master's */
             int tg = lane_mod_tgt(l), st;
             if ((tg == MODT_MST ? l->param >= NMS : l->param >= NTP) || (l->pat & ~(LANE_GLIDE | LANE_SHAPE | 7u)))
                 l->used = 0;
             else
                 for (st = 0; st < NSTEP; st++) {
-                    int hi = tg == MODT_MST ? master_max(l->param) : tp_info_par(l->param, proj.trk[tg].par)
-                                                                   ? tp_info_par(l->param, proj.trk[tg].par)->hi : 127;
+                    int hi = tg == MODT_MST ? master_max(l->param) : lane_top(tg, l->param);
                     if (l->val[st] != LOCK_NONE && l->val[st] > hi)
                         l->val[st] = (uint8_t)hi;
                 }
@@ -655,7 +672,7 @@ static void patterns_clamp(void)
             if (i)
                 for (st = 0; st < NSTEP; st++)
                     if (l->val[st] != LOCK_NONE && l->val[st] > i->hi)
-                        l->val[st] = i->hi;
+                        l->val[st] = (uint8_t)lane_top(l->trk, l->param);   /* (slices past custom: 32) */
         }
     }
     for (k = 0; k < NHIT; k++) {
@@ -664,7 +681,7 @@ static void patterns_clamp(void)
             h->comp = SC_NONE;
         if (h->comp2 >= NSC)
             h->comp2 = SC_NONE;
-        if (h->cond >= COND_AB + COND_NAB)
+        if (h->cond >= COND_END)
             h->cond = 0;
     }
     for (k = 0; k < NSCENE; k++) {
@@ -689,8 +706,6 @@ static void patterns_clamp(void)
     if (pats.song.len > NSONG)
         pats.song.len = NSONG;
     for (k = 0; k < NSONG; k++) {
-        if (pats.song.slot[k].scene >= NSCENE)
-            pats.song.slot[k].scene = 0;
         if (pats.song.slot[k].rep < 1)
             pats.song.slot[k].rep = 1;
         if (pats.song.slot[k].rep > SONG_BARS)
@@ -1194,8 +1209,10 @@ int project_load(int slot)
                 if (!proj.trk[t].par[TP_CHAN])
                     proj.trk[t].par[TP_CHAN] = 1;
         }
-        for (int t = 0; t < NTRK; t++)                /* (before C3 a track held its channel, 1-16: now MIDI OUT on) */
-            if (proj.trk[t].par[TP_CHAN])
+        for (int t = 0; t < NTRK; t++)                /* TP_CHAN: MIDI OUT in bit 0, the channel above it (tp_midi_ch,
+                                                       * format 36 on); before 36 only on or off (a number there is
+                                                       * from before C3, when it held the channel: on, its own) */
+            if (proj.trk[t].par[TP_CHAN] > TP_CHAN_MAX || (load_format < 36u && proj.trk[t].par[TP_CHAN]))
                 proj.trk[t].par[TP_CHAN] = 1;
         stored_known[OBJ_PROJ(slot, 0)] = 1;
     } else {
@@ -1747,6 +1764,7 @@ int kit_put(int k, const uint8_t *src, uint32_t fmt, uint32_t len)
 void project_apply(void)
 {
     int t, k;
+    engine_cuts_refs(1);
     for (t = 0; t < NALLTRK; t++)
         engine_set_all(t);
     for (k = 0; k < NMS; k++)
