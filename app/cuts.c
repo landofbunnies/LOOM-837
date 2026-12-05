@@ -13,7 +13,7 @@
  *   csync before the job's number, which the second core reads (and a csync after it) before it starts the job.
  * A render thus has one set of points from its start to its end. What sounds reads none: a voice keeps its slice's ends
  * till it starts another (synth.c slc_run). */
-static int cuts_lane(int trk) { return trk >= 0 && trk < NTRK ? lane_find(pats.lane, (int)LANE_CUTS + trk, 0, LANE_CUT) : -1; }
+static int cuts_lane(int trk) { return trk >= 0 && trk < NTRK ? lane_find(pats.lane, (int)LANE_CUTS + trk, 0, LANE_CUT, 0) : -1; }
 smp_pts_t engine_cuts_pts(int trk, const smp_t *s, int *from)
 {
     const uint8_t *v = trk >= 0 && trk < NTRK ? synth_cuts[trk] : 0;
@@ -38,16 +38,16 @@ int engine_cuts_set(int trk, const cuts_t *c)
     const int on = c->v[0] != 0;
     int k = cuts_lane(trk);
     uint32_t f;
-    _Static_assert(sizeof c->v == NSTEP, "a track's points fill a lane");
+    _Static_assert(sizeof c->v == PAGE_STEPS, "a track's points fill a lane");
     if (k < 0) {
         if (!on)
             return 0;
-        if (trk < 0 || trk >= NTRK || (k = lane_alloc(pats.lane, (int)LANE_CUTS + trk, 0, LANE_CUT)) < 0)
+        if (trk < 0 || trk >= NTRK || (k = lane_alloc(pats.lane, (int)LANE_CUTS + trk, 0, LANE_CUT, 0)) < 0)
             return -1;                                     /* (a new lane: nothing reads it till synth_cuts has it) */
     }
     f = plat_lock();
     if (on)
-        memcpy(pats.lane[k].val, c->v, NSTEP);
+        memcpy(pats.lane[k].val, c->v, PAGE_STEPS);
     synth_cuts[trk] = on ? pats.lane[k].val : 0;
     plat_unlock(f);
     if (!on)

@@ -333,3 +333,28 @@ the keyboard yet.
    channel.
 8. Type a band seed (PATCH, then SCALE, then BAND FROM SEED). The message should now read "BAND" and the four digits,
    with "K5-K8, then SCALE" beside it, and nothing cut off.
+
+### 15. What LOOM-8 0.24 and 0.24.1 added
+
+These also came from Charles's updates in December 2026. The simulator tests cover them, and a project saved on the
+earlier SMK-37 firmware was checked there: it loaded, saved and loaded again with every step the same. Nobody has
+tried them on the keyboard yet.
+
+1. Before flashing, back up your projects. After flashing, open each project and check that its patterns play as
+   before. Projects are converted to a new format when they load, and once saved, they no longer open on older
+   firmware.
+2. If you had turned HELP CARDS off in GLOBE's Setup, check that it is still off. Then check that REC's MODE is on
+   "auto" and not "extend". (On the SMK-37, both settings used to share one bit, and the new firmware moves HELP
+   CARDS to its own.)
+3. On an empty pattern, press SEQ REC and play for a few bars. The pattern should grow as you play and stop growing
+   where your last note was. On a pattern that already has notes, a take should record over it instead.
+4. Set a pattern's LENGTH past 64 steps. OCTAVE+ and OCTAVE- should move through all its bars, and the pads should
+   show and write each bar's steps.
+5. On Steps, press > and check that the second page shows QUANT, GATE, GROOVE and SHAPE on the knobs.
+6. On Steps, press SCALE and run DELETE BAR on a pattern longer than one bar. That bar should disappear and the
+   later ones move up. On a pattern of one bar, DELETE BAR should clear it.
+7. In GLOBE's Setup, change TEMPO with K3, and check that the tempo changes.
+8. On a synth track's second Play page, set GROUP to drums and then to melodic with K5. The track's fills, octave
+   and master filter should follow the group.
+9. On a kit track, press a sound's key on Steps while the pattern plays. The sound should play. With SEQ held, the
+   key should pick the sound without playing it.

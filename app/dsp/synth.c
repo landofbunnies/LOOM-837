@@ -287,6 +287,8 @@ struct synth {
     int8_t split[NTRK];               /* a bus split across the cores this block: its pairs' slot (bus_sp), -1 none */
     uint8_t split_on;                 /* splitting allowed (synth_split: its caller joins, synth_bus_join) */
     volatile uint8_t g_reset;         /* restart at the next prepare (the transport started) */
+    volatile uint8_t drum_trk;        /* the synth tracks in the drums group (bit t: a slice track's break), the engine's:
+                                       * their voices render on the first core into the drums' sum, their buses whole */
 };
 uint32_t synth_load_steals;           /* new notes that took a sounding voice to stay inside LOAD_ADMIT (synth.h) */
 _Static_assert(sizeof(struct synth) <= SYNTH_BYTES, "synth_t outgrew SYNTH_BYTES");
@@ -2995,6 +2997,17 @@ void synth_note_on(synth_t *s, int trk, int note, int vel, int glide_ms, uint32_
                 acid_note(v, note, vel, (was_held && !was_rel) || glide_ms > 0);
             return;
         }
+        if (v && v->trk == trk && v->steal_phase == 1) {   /* its voice still fading out what it took over: the note
+                                                  * it starts is this one (a second voice took it, and the first,
+                                                  * its steal done, held its note for good: every chord on a mono
+                                                  * track under the load guard's steals, 2026-12-04) */
+            v->pend_note = (uint8_t)note;
+            v->pend_vel = (uint8_t)vel;
+            v->pend_tag = tag;
+            v->pend_glide = (int16_t)(glide_ms > 32767 ? 32767 : glide_ms);
+            v->pend_held = 1;
+            return;
+        }
         i = find_voice(s, trk);
         t->mono_voice = (int8_t)i;
         voice_take(s, i, trk, note, vel, glide_ms, tag);
@@ -3088,6 +3101,18 @@ void synth_cut(synth_t *s)
         eng_init(v);                             /* (o[]: the engine's state; a crossfade's cache free) */
     }
 }
+#ifdef PLAT_HOST
+int synth_held_trk(const synth_t *s, int trk)    /* (the simulator's heldT) track trk's voices held: a key or a step
+                                                  * down, or waiting to be once a steal ends */
+{
+    int n = 0;
+    for (int i = 0; i < NVOICE; i++) {
+        const voice_t *v = &s->v[i];
+        n += v->trk == trk && v_sounding(v) && (v->steal_phase == 1 ? v->pend_held : v->held);
+    }
+    return n;
+}
+#endif
 void synth_all_off(synth_t *s, int trk)
 {
     int i;
@@ -4783,7 +4808,7 @@ static void bus_prepare(synth_t *s, uint32_t n)
         for (k = 0; k < NSPLIT; k++) {
             int best = -1;
             for (i = 0; i < NTRK; i++)
-                if (cnt[i] >= 2 && s->split[i] < 0 && (best < 0 || cost[i] > cost[best]))
+                if (cnt[i] >= 2 && s->split[i] < 0 && !(s->drum_trk >> i & 1u) && (best < 0 || cost[i] > cost[best]))
                     best = i;
             if (best < 0)
                 break;
@@ -4970,6 +4995,8 @@ void synth_bus_join(synth_t *s, float *l, float *r, float *s1, float *s2, uint32
     }
 }
 void synth_split(synth_t *s, int on) { s->split_on = (uint8_t)(on == 2 ? 2 : on != 0); }
+void synth_drum_tracks(synth_t *s, uint32_t mask) { s->drum_trk = (uint8_t)mask; }
+int synth_voice_trk(const synth_t *s, int vi) { return vi >= 0 && vi < NVOICE ? s->v[vi].trk : -1; }
 void synth_split_ready(synth_t *s, uint32_t n)
 {
     if (s->split_on != 2 || n > BUS_N)
@@ -5871,6 +5898,9 @@ void sound_default(uint8_t *par, int engine)
     }
     if (engine == EG_DRUMLINE)
         par[TP_FTYPE] = FT_DYNAMIC;
+    if (engine == EG_SLICE)                      /* each slice cuts the last, as in the break (poly piled them up:
+                                                  * the user, 2026-12-04) */
+        par[TP_VMODE] = VM_MONO;
     par[TP_O2FINE] = 64;
     par[TP_RUP] = 0;
     par[TP_O2WAVE] = O2W_SAME;

@@ -5,7 +5,7 @@ listen
 tap SEQ
 expect page Steps
 tap >
-expect page Bar
+expect page Steps_2
 tap <
 expect page Steps
 # the dice: held, then free

@@ -35,6 +35,8 @@ void engine_cuts_get(int trk, cuts_t *c);
 int engine_cuts_set(int trk, const cuts_t *c);
 void engine_cuts_refs(int on);
 
+uint32_t pat_lock(void) { return 0; }   /* (pattern.c's page lock: no interrupt here) */
+void pat_unlock(uint32_t f) { (void)f; }
 static patterns_t pats;
 static pthread_mutex_t irq = PTHREAD_MUTEX_INITIALIZER;
 static atomic_int waiting;                       /* an edit waits (relaxed: it orders nothing, so it hides no race) */
@@ -235,19 +237,19 @@ int main(int argc, char **argv)
             engine_cuts_refs(0);
             memset(pats.lane, 0xA5, sizeof pats.lane);
             patterns_init(&pats);
-            k = (unsigned)lane_alloc(pats.lane, (int)LANE_CUTS + t, 0, LANE_CUT);
+            k = (unsigned)lane_alloc(pats.lane, (int)LANE_CUTS + t, 0, LANE_CUT, 0);
             c.v[0] = 0;
             cuts_edit(&c, CE_START, 0, 8, sm->n);
             c.v[1] = smp_check(sm);
             seal(&c);
-            memcpy(pats.lane[k].val, c.v, NSTEP);
+            memcpy(pats.lane[k].val, c.v, PAGE_STEPS);
             engine_cuts_refs(1);
         } else if (r >> 29 == 0) {
             c.v[0] = 0;
             engine_cuts_set(t, &c);
-            for (k = 0; k < NSTEP; k++)          /* (its lane's place taken by a lock, written as a step's is) */
-                pats.lane[lane_alloc(pats.lane, 0, 1, TP_CUT)].val[k] = (uint8_t)r;
-            lane_clear(pats.lane, lane_find(pats.lane, 0, 1, TP_CUT));
+            for (k = 0; k < PAGE_STEPS; k++)          /* (its lane's place taken by a lock, written as a step's is) */
+                pats.lane[lane_alloc(pats.lane, 0, 1, TP_CUT, 0)].val[k] = (uint8_t)r;
+            lane_clear(pats.lane, lane_find(pats.lane, 0, 1, TP_CUT, 0));
         } else {
             c.v[0] = 0;
             cuts_edit(&c, CE_START, 0, 2 + (int)(r >> 20) % 29, sm->n);

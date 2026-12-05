@@ -409,6 +409,9 @@ void synth_tempo(synth_t *s, float bpm);
 /* notes: tag identifies a note for its off (the sequencer uses the step, the keys the key) */
 void synth_note_on(synth_t *s, int trk, int note, int vel, int glide_ms, uint32_t tag);
 void synth_note_off(synth_t *s, int trk, uint32_t tag);
+#ifdef PLAT_HOST
+int synth_held_trk(const synth_t *s, int trk);
+#endif
 void synth_all_off(synth_t *s, int trk);            /* -1: every track (panic) */
 void synth_cut(synth_t *s);                         /* every voice silent at once, its state cleared (the engine's
                                                      * recovery from a NaN in the mix) */
@@ -441,6 +444,10 @@ void synth_render(synth_t *s, int v0, int v1, float *l, float *r, float *s1, flo
  * stage, gains and sends into the first's l, r, s1, s2. synth_bus_reset: a core's shares cleared (its render failed:
  * rendered again) */
 void synth_split(synth_t *s, int on);
+/* the synth tracks in the drums group (bit t; the engine's, each block before synth_prepare): never split across the
+ * cores, the engine renders their voices into the drums' sum (synth_voice_trk: a voice's track) */
+void synth_drum_tracks(synth_t *s, uint32_t mask);
+int synth_voice_trk(const synth_t *s, int vi);
 void synth_sound_new(int trk);        /* a preset loaded on trk: its voices' next notes start afresh (lace's resonators) */         /* the modes lace runs, 4..12 (12: all; fewer: the highest left out, the level kept) */
 /* the first core's own buses' buffers, free from synth_prepare until it renders its voices: synth_kit_scratch(k), five
  * of BUS_N (256) floats each (k 0..4: its pair for a bus on one core, then its pairs for the split buses), for the

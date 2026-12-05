@@ -25,6 +25,8 @@
 settings_t proj;
 uint8_t proj_par[NALLTRK][NTP] PLAT_POOL;
 patterns_t pats PLAT_POOL;
+uint32_t pat_lock(void) { return plat_lock(); }   /* (pattern.c's page allocator: the interrupt's recording takes pages too) */
+void pat_unlock(uint32_t f) { plat_unlock(f); }
 char user_name[NUSER_PRESETS][NAME_LEN];     /* the user presets' names ("" none) and engines, in RAM; the presets
                                                   * in the flash (OBJ_UP0, OBJ_UP1: user_preset_get) */
 uint8_t user_engine[NUSER_PRESETS];
@@ -44,6 +46,13 @@ uint8_t proj_slot;
 #define RAW_LEN10 (RAW_LEN17 - sizeof pats.scene + NSCENE10 * sizeof(scene10_t))
 /* format 11: 32 scenes of scene11_t (one kit mute mask for every kit) */
 #define RAW_LEN11 (RAW_LEN17 - sizeof pats.scene + NSCENE * sizeof(scene11_t))
+/* before format 37 every pattern held its 64 steps (776 bytes: the steps, then the settings): the store then was this
+ * one's less the page lists (every older length above, less PAT_GROW). load_stream moves it to pages (pages_from_old) */
+#define OLD_TPAT 776u
+#define OLD_PATS ((uint32_t)NSEQT * NPATT * OLD_TPAT)
+#define PAT_GROW ((uint32_t)offsetof(patterns_t, weave) - OLD_PATS)
+typedef char pats_then[(offsetof(patterns_t, page) == sizeof pats.pat && sizeof pats.page == NPAGE * 768u &&
+                        PAT_GROW == NSEQT * NPATT * NQUART && TPAT_SET == 8u) ? 1 : -1];
 typedef char scene_sizes[(sizeof(scene10_t) == 18 && sizeof(scene11_t) == 20 && sizeof(scene_t) == 26) ? 1 : -1];
 typedef char songs_apart[(NSCENE10 * sizeof(scene10_t) + sizeof(song_t) <= NSCENE * sizeof(scene_t) &&
                           NSCENE * sizeof(scene11_t) + sizeof(song_t) <= NSCENE * sizeof(scene_t)) ? 1 : -1];   /* (an
@@ -206,7 +215,7 @@ static void old_slots(uint8_t *p, float bpm)       /* a track's character and in
 static void old_slot_lane(lane_t *L, uint8_t it, float bpm)
 {
     int j = L->param == TP_I1 ? 0 : L->param == TP_I2 ? 1 : L->param == TP_I3 ? 2 : -1, i;
-    for (i = 0; i < NSTEP; i++) {
+    for (i = 0; i < PAGE_STEPS; i++) {
         uint8_t v = L->val[i], k[3], o[SL_N];
         if (v == LOCK_NONE)
             continue;
@@ -434,7 +443,7 @@ void project_device_get(void)
 {
 #if BOARD_SMK37
 #undef DEV_BITS3
-#define DEV_BITS3 (1u | 2u | CPU_396 | 32u)            /* (the SMK-37: and 32, pages.c HELP_OFF) */
+#define DEV_BITS3 (1u | 2u | CPU_396 | 128u)           /* (the SMK-37: and 128, pages.c HELP_OFF) */
 #endif
     dev.theme = proj.rsv[1];
     dev.bits = (uint8_t)(proj.rsv[2] & DEV_BITS);
@@ -610,15 +619,28 @@ static int lane_top(int trk, int p)
  * clamped, so a stray value never reaches past an array */
 static void patterns_clamp(void)
 {
-    uint32_t cuts = 0;                                /* the tracks with slice points (bits) */
+    uint32_t cuts = 0, pg_seen[3] = {0, 0, 0};       /* the tracks with slice points (bits); the pages named */
     int t, p, k;
+    for (k = 0; k < NQUART; k++)                      /* (the undo's pages: another project's) */
+        pat_held[k] = 0;
+    for (t = 0; t < NSEQT; t++)                       /* a page past the pool, or named twice: none */
+        for (p = 0; p < NPATT; p++)
+            for (k = 0; k < NQUART; k++) {
+                uint8_t *g = &pats.pat[t][p].pg[k];
+                if (*g > NPAGE || (*g && (pg_seen[(*g - 1) / 32] >> ((*g - 1) % 32) & 1u)))
+                    *g = 0;
+                else if (*g)
+                    pg_seen[(*g - 1) / 32] |= 1u << ((*g - 1) % 32);
+            }
     for (t = 0; t < NSEQT; t++)
         for (p = 0; p < NPATT; p++) {
             tpat_t *tp = &pats.pat[t][p];
-            if (tp->len < 1 || tp->len > NSTEP)
-                tp->len = 16;
+            if (tp_len(tp) < 1 || tp_len(tp) > NSTEP)
+                tp_len_set(tp, 16);
             if (tp->scale >= NTS)
                 tp->scale = TS_1;
+            tp->lstart = tp->lend = 0;                    /* (a loop of bars: the Bar page's, gone 2026-12-04; nothing
+                                                           * sets or clears one now, so none is kept) */
             if (tp->groove < -99 || tp->groove > 99)      /* the track's groove amount */
                 tp->groove = 0;
             if (tp->nlen > 100)                           /* the note length, % of a step */
@@ -626,7 +648,9 @@ static void patterns_clamp(void)
             if (PAT_QUANT(tp) > 100)
                 tp->quant = (uint8_t)(PAT_KEEP(tp->quant) | 100u);
             for (k = 0; k < NSTEP; k++) {
-                step_t *s = &tp->st[k];
+                if (!pat_has(tp, k))
+                    continue;
+                step_t *s = pat_stw(&pats, tp, k);
                 if (t < NTRK && proj.trk[t].par[TP_ENGINE] == EG_DRUMLINE)
                     kit_set(s, kit_mask(s));              /* a kit step: its sounds' bits only */
                 if (s->comp >= NSC)
@@ -653,7 +677,7 @@ static void patterns_clamp(void)
             if ((tg == MODT_MST ? l->param >= NMS : l->param >= NTP) || (l->pat & ~(LANE_GLIDE | LANE_SHAPE | 7u)))
                 l->used = 0;
             else
-                for (st = 0; st < NSTEP; st++) {
+                for (st = 0; st < PAGE_STEPS; st++) {
                     int hi = tg == MODT_MST ? master_max(l->param) : lane_top(tg, l->param);
                     if (l->val[st] != LOCK_NONE && l->val[st] > hi)
                         l->val[st] = (uint8_t)hi;
@@ -663,14 +687,14 @@ static void patterns_clamp(void)
         if (l->used && (l->trk >= NALLTRK || l->pat >= NPATT || (l->param >= NTP && !lane_is_note(l->param))))
             l->used = 0;                  /* (a drum step's tune lane is no parameter: kept; it was dropped before 10) */
         if (l->used && lane_is_hit(l->param))                   /* a kit hit's settings: an index into pats.hit */
-            for (int st = 0; st < NSTEP; st++)
+            for (int st = 0; st < PAGE_STEPS; st++)
                 if (l->val[st] >= NHIT)
                     l->val[st] = LOCK_NONE;
         if (l->used && !lane_is_note(l->param)) {                /* a value past the parameter's range would reach the voices unclamped */
             const tp_info_t *i = tp_info_par(l->param, proj.trk[l->trk].par);
             int st;
             if (i)
-                for (st = 0; st < NSTEP; st++)
+                for (st = 0; st < PAGE_STEPS; st++)
                     if (l->val[st] != LOCK_NONE && l->val[st] > i->hi)
                         l->val[st] = (uint8_t)lane_top(l->trk, l->param);   /* (slices past custom: 32) */
         }
@@ -695,8 +719,8 @@ static void patterns_clamp(void)
             sc->brain_key = 0;
     }
     for (k = 0; k < NPATT; k++) {                     /* the MOD track: 1..64 steps, a sixteenth .. a bar each */
-        if (pats.mod[k].len < 1 || pats.mod[k].len > NSTEP)
-            pats.mod[k].len = 16;
+        if (md_len(&pats.mod[k]) < 1 || md_len(&pats.mod[k]) > MOD_STEPS)
+            md_len_set(&pats.mod[k], 16);
         if (pats.mod[k].scale < TS_1 || pats.mod[k].scale >= NTS)
             pats.mod[k].scale = TS_1;
     }
@@ -918,6 +942,43 @@ static void migrate_old(int fmt)
         memset(&pats.scene[on], 0, (NSCENE - on) * sizeof pats.scene[0]);
 }
 
+/* a byte copy that may overlap (no memmove in the firmware) */
+static void move_bytes(uint8_t *d, const uint8_t *s, uint32_t n)
+{
+    if (d < s)
+        while (n--)
+            *d++ = *s++;
+    else
+        for (d += n, s += n; n--;)
+            *--d = *--s;
+}
+/* a store of before format 37 (len bytes in pats, its patterns 776 bytes each) to pages: pattern k's steps onto page k
+ * (its first quarter; steps with no notes or tricks anywhere: no page), its settings into its header, the rest of the
+ * store PAT_GROW further on. io_buf (its stream read) keeps the settings meanwhile */
+static void pages_from_old(uint32_t len)
+{
+    uint8_t *raw = (uint8_t *)&pats;
+    move_bytes(raw + OLD_PATS + PAT_GROW, raw + OLD_PATS, len - OLD_PATS);
+    for (uint32_t k = 0; k < NSEQT * NPATT; k++)
+        for (uint32_t i = 0; i < TPAT_SET; i++)
+            io_buf[k * TPAT_SET + i] = raw[k * OLD_TPAT + 768u + i];
+    for (int k = NSEQT * NPATT - 1; k >= 0; k--)  /* (from the last: each page lands past what is still to move) */
+        move_bytes((uint8_t *)pats.page[k].st, raw + (uint32_t)k * OLD_TPAT, 768u);
+    for (int k = 0; k < NSEQT * NPATT; k++) {
+        tpat_t *tp = &pats.pat[k / NPATT][k % NPATT];
+        int any = 0;
+        for (uint32_t i = 0; i < TPAT_SET; i++)
+            ((uint8_t *)tp)[i] = io_buf[(uint32_t)k * TPAT_SET + i];
+        for (int i = 0; i < PAGE_STEPS && !any; i++) {
+            const step_t *st = &pats.page[k].st[i];
+            any = !step_empty(st) || st->comp || st->comp2 || st->cond;
+        }
+        for (int q = 0; q < NQUART; q++)
+            tp->pg[q] = 0;
+        tp->pg[0] = (uint8_t)(any ? k + 1 : 0);
+    }
+}
+
 /* 0 = loaded; -1 = not there or not good (pats then holds garbage). An older format's (load_format) as it was
  * saved, then migrated */
 static int load_stream(int n, uint32_t prev)
@@ -926,14 +987,21 @@ static int load_stream(int n, uint32_t prev)
     uint32_t crc = get32(io_buf + 8), plen = get32(io_buf + 12), len = get32(io_buf + 4);
     st_in_t s = {0, n, STREAM_HDR, plen, prev};
     lz_src_t src = {st_get, &s};
-    if (n < (int)STREAM_HDR || (len != RAW_LEN && len != RAW_LEN31 && len != RAW_LEN17 && len != RAW_LEN10 && len != RAW_LEN11) ||
-        plen > STREAM_CAP)
+    uint32_t then = len + PAT_GROW;                /* (a store of before format 37: its length now) */
+    if (n < (int)STREAM_HDR || (len != RAW_LEN && then != RAW_LEN && then != RAW_LEN31 && then != RAW_LEN17 &&
+                                then != RAW_LEN10 && then != RAW_LEN11) || plen > STREAM_CAP)
         return -1;                                /* (its own length says its format: settings saved alone, as
                                                    * this format's, before a power cut beside format 10's patterns) */
     stored_known[stream_obj[0]] = !(prev & 1u);
     stored_hash[stream_obj[0]] = hash_of(io_buf, (uint32_t)n);
     if (lz_decompress(&src, raw, len) || crc32_of(raw, len) != crc)
         return -1;
+    if (len != RAW_LEN) {                         /* (before format 37: to pages) */
+        pages_from_old(len);
+        len = then;
+        if (load_format > 36u)
+            load_format = 36u;
+    }
     if (len != RAW_LEN)                           /* (an older store: no MOD track) */
         modpats_init(&pats);
     if (len != RAW_LEN && len != RAW_LEN31)       /* (an older one: no hit settings) */
@@ -1160,6 +1228,11 @@ int project_load(int slot)
 #endif
         load_format = (uint8_t)proj.format;
         proj.format = PROJ_FORMAT;                    /* (an older one migrated: saved as this format next) */
+#if BOARD_SMK37
+        if (load_format < 37u && (proj.rsv[3] & 32u))   /* (the SMK-37 before 37: HELP CARDS off sat at 32, now REC's
+                                                       * MODE extend; pages.c HELP_OFF moved to 128) */
+            proj.rsv[3] = (uint8_t)((proj.rsv[3] & ~32u) | 128u);
+#endif
         if (load_format < 13u)                        /* (before 13 the conductor's LFO slots held a knit's defaults:
                                                        * the shared LFO from its start) */
             glfo_defaults(proj.trk[AUX_BRAIN].par);
@@ -1251,14 +1324,14 @@ int project_load(int slot)
             lane_t *L = &pats.lane[k];
             const int t = L->trk >= LANE_MOD && L->trk <= LANE_MOD + MODT_MST ? L->trk - (int)LANE_MOD : L->trk;
             if (L->used && L->param < NTP && dl_time(t, L->param))
-                for (int i = 0; i < NSTEP; i++)
+                for (int i = 0; i < PAGE_STEPS; i++)
                     L->val[i] = L->val[i] == LOCK_NONE ? L->val[i] : dl_old(L->val[i]);
         }
     if (load_format < 33u)                            /* (the arp speeds' locks and motion too: above) */
         for (int k = 0; k < NLANE; k++) {
             lane_t *L = &pats.lane[k];
             if (L->used && L->param == TP_P1 && L->trk < NTRK && proj.trk[L->trk].par[TP_PLAYER] % NPL == PL_ARP)
-                for (int i = 0; i < NSTEP; i++)
+                for (int i = 0; i < PAGE_STEPS; i++)
                     L->val[i] = arp_up(load_format < 21u ? old_arp(L->val[i]) : L->val[i]);
         }
     if (load_format < 30u) {                          /* (the master color: its slot, the catalog's tape and sampler;

@@ -134,7 +134,7 @@ enum { OFF_NOTE, OFF_PUNCH, OFF_DRUM };
 typedef struct {                      /* one track's runtime (interrupt only) */
     uint8_t pos;                      /* the step playing */
     uint8_t started;
-    uint8_t grid_h, grid_len;         /* the scale (half-sixteenths a step) and length it last stepped with */
+    uint8_t grid_h, grid_len;         /* the scale (half-sixteenths a step) and length - 1 it last stepped with */
     uint32_t origin_h8;               /* when its step 1 began: half-sixteenths since start, Q8 (the phase) */
     uint8_t stall;                    /* pulse / hold: steps it still covers (the playhead goes on, in time) */
     uint8_t ratchet, ratchets;        /* multiply: hits done, hits wanted */
@@ -142,6 +142,7 @@ typedef struct {                      /* one track's runtime (interrupt only) */
     uint16_t pass;                    /* passes of the pattern since start (conditions, skips, ramps) */
     /* random (PL_RAND), interrupt only: the phrase seeds, re-rolled at a generator cycle's wrap, and the
      * pool lane's cache (pattern.h LANE_POOL) */
+    uint16_t jump_to;                 /* the jump component's next step, 0xFFFF none (a step to 255) */
     uint32_t st_seed_pit, st_seed_rh;
 #if BOARD_SMK37
     uint16_t st_code_pit, st_code_rh; /* the SMK-37 build: the seeds' 4-digit codes, 0..9999 (the seeds are theirs) */
@@ -149,6 +150,7 @@ typedef struct {                      /* one track's runtime (interrupt only) */
     uint16_t st_cycle, st_pool_epoch;
     uint8_t st_cyc, st_step, st_pool_lane;   /* the generator step, the step firing (ratchets reuse it), cached lane */
     uint8_t st_cover, st_last_note, st_last_vel;   /* a pulse's covered steps repeat the note that fired */
+    uint16_t start_at;                /* the first step after a start from a page (seq_start_at): step + 1, 0 none */
     uint32_t st_last_len;
     uint32_t to_next;                 /* samples to the next step, Q8 */
     uint32_t step_q8;                 /* the current step's length (ratchets, bends) */
@@ -162,6 +164,9 @@ typedef struct {                      /* one track's runtime (interrupt only) */
     uint8_t act[NSC];                 /* the step's components in force: act[SC_x] = value + 1, 0 = absent */
     uint8_t loop_on;                  /* a punch loop runs: steps loop_from .. loop_from + loop_span - 1 */
     uint8_t loop_from, loop_span;
+    volatile uint8_t perc;            /* Play 2's GROUP (the UI's): 0 the engine's (a slice track drums, the rest
+                                       * melodic), 1 drums, 2 melodic: seq_is_perc (the throws, fills, the filter) */
+    uint16_t skip_pos;                /* the step the skips are for, 0xFFFF none */
     uint16_t loop_pass, loop_grid_pass;   /* at the punch-in: the pass count, and the grid's pass (loop_release) */
     uint16_t echo_gain;               /* the loop's velocity, Q8 (echo: x 0.7 a pass) */
 #if BOARD_SMK37
@@ -170,8 +175,6 @@ typedef struct {                      /* one track's runtime (interrupt only) */
 #endif
     uint8_t stall_kind;               /* SC_PULSE or SC_HOLD while stall > 0 */
     uint8_t stall_p;                  /* the trick's step (a pulse plays it again) */
-    uint8_t jump_to;                  /* the jump component's next step, 0xFF none */
-    uint8_t start_at;                 /* the first step after a start from a page (seq_start_at): step + 1, 0 none */
     volatile uint8_t bq_go, bq_f, bq_e;   /* a bar jump / loop queued for the next bar line: go to step bq_go (0xFF none), the loop bq_f .. bq_e (0 = all) */
     uint8_t nlast;                    /* notes in last_note[] */
     uint8_t last_step;                /* the step last_note[] came from */
@@ -185,7 +188,6 @@ typedef struct {                      /* one track's runtime (interrupt only) */
     uint8_t skip_note[SN];            /* notes live recording put on step skip_pos just before it plays (the key already sounded them):
                                        * that step does not sound them again */
     uint16_t skip_kit;                /* a kit's sounds (bit k: sound k + 1), the same */
-    uint8_t skip_pos;                 /* the step the skips are for, 0xFF none */
     uint8_t bend_last_set;
     int16_t bend_last;                /* cents last sent */
     int16_t bend_amp;                 /* random 2: the amplitude rolled */
@@ -345,7 +347,16 @@ typedef struct {
                                        * tricks, jumps, ratchets, jitter) */
     volatile uint8_t dice_lock;       /* bit t: track t's dice held (each loop rolls the same) */
 #endif
-    uint32_t rec_written[NSEQT][2];   /* steps written since the playhead last passed them */
+    volatile uint8_t rec_extend;      /* live record extends (the UI's MODE): rec_target's pattern, at its end, grows a bar
+                                       * instead of going round (up to 64 steps); when the take ends it is cut back to
+                                       * its last bar with notes, never below the length it had (seq_rec) */
+    uint8_t ext_len0, ext_trk, ext_pat;   /* the pattern grown: its length before (0: none grown), its track, pattern */
+    volatile uint8_t rec_auto;        /* the UI's MODE auto: a take that starts on an empty pattern extends it (ext_ok,
+                                       * set when the take starts); on one with notes, it overdubs */
+    uint8_t ext_ok, ext_noted;        /* (ext_noted: a note recorded into rec_target in this take: only then does a
+                                       * pattern grow, it loops at its length till you play) */
+    uint32_t rec_written[NSEQT][2];   /* steps written since the playhead last passed them (by step mod 64: a step 64 on
+                                       * shares a bit, at most kept a pass longer)  */
     uint32_t rec_age[8];
     /* the weave (pattern.h weave_step): a track weaving plays its pattern crossed with wv_from's pattern wv_pat by
      * wv_rule; it weaves while its bit is in wv_live (the WEAVE page's keys, held or latched) or wv_rec (the WEAVE
@@ -414,6 +425,8 @@ void seq_seed_op(seq_t *s, int trk, int op, int code);
  * what a player makes of it: a DAW monitoring the FM-1 would loop) */
 void seq_key_midi(seq_t *s, int trk, int note, int on, int vel);
 void seq_key_all_off(seq_t *s, int trk);
+/* the keys held on trk let go as if lifted (a track left, a USB keyboard gone): a held arp plays on */
+void seq_keys_let_go(seq_t *s, int trk);
 /* ALL NOTES OFF's last word: an off for every MIDI note still on out there (after the tracks' seq_key_all_off) */
 void seq_midi_notes_off(seq_t *s);
 void seq_maestro_record(seq_t *s, int trk, const uint8_t *notes, int n);   /* the maestro's chord (up to 8) */
@@ -426,7 +439,8 @@ int seq_brain_root(const seq_t *s);   /* the note the degree stands for: the key
  * while playing the key is recorded into the PUNCH track's pattern. The latch (PUNCH track E1) is the UI's:
  * it sends on / off as the latched state changes */
 void seq_punch_key(seq_t *s, int fx, int on, int target_trk);
-int punch_group_of(const seq_t *s, int trk);        /* 0 percussive (a drumline or slice track), 1 melodic */
+int punch_group_of(const seq_t *s, int trk);        /* 0 percussive (a kit, or a synth track in the drums group), 1 melodic */
+int seq_is_perc(const seq_t *s, int trk);           /* a kit, or a synth track in the drums group (seq_trk_t perc) */
 uint32_t seq_punch_mask(const seq_t *s, int trk);   /* the 12 PX_* bits in force on track trk now (held keys aimed at
                                                      * it or its group, and the sequenced ones); the engine's per-track
                                                      * view, finer than the two masks the punch sink gets */
@@ -464,15 +478,16 @@ void step_set_notes(step_t *st, const uint8_t *notes, int n, int vel);
 void step_toggle_note(step_t *st, int note);
 int step_empty(const step_t *st);
 /* a random track's active slots: the steps holding a note or a trick; when none is set, every step plays */
-static inline int step_slot_set(const tpat_t *p, int s)
+static inline int step_slot_set(const patterns_t *P, const tpat_t *p, int s)
 {
-    return !step_empty(&p->st[s]) || p->st[s].comp || p->st[s].comp2 || p->st[s].cond;
+    const step_t *st = pat_st(P, p, s);
+    return !step_empty(st) || st->comp || st->comp2 || st->cond;
 }
-static inline int step_slot_on(const tpat_t *p, int s)
+static inline int step_slot_on(const patterns_t *P, const tpat_t *p, int s)
 {
     int from, to, any = 0;
     pat_loop(p, &from, &to);
     for (int i = from; i < to && !any; i++)
-        any = step_slot_set(p, i);
-    return !any || step_slot_set(p, s);
+        any = step_slot_set(P, p, i);
+    return !any || step_slot_set(P, p, s);
 }
