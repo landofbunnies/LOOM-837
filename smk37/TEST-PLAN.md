@@ -373,3 +373,19 @@ the keyboard yet.
 4. On a track's pump LFO, set the source to "kicks". The track should duck on every kick in your kit tracks, even
    when a kit track is muted.
 5. On knit, point an LFO past the module's four knobs, at the second oscillator. The LFO should move it.
+
+### 17. Pad false hits and pad lights (December 2026)
+
+The pad driver now has guards against false hits, modelled on M-VAVE's own firmware: a single spike, a knock or a
+bounce right after a hit no longer plays. The pad lights are also sent again four times a second, so a garbled
+frame lasts at most a quarter of a second. A small test checked the detector against made-up readings, but nobody
+has tried it on the keyboard yet.
+
+1. With a pattern stopped, shake the keyboard, tap its case near the pads and set it down firmly. No pad should
+   play or light up, especially the left two.
+2. Play each pad very softly, then normally, then hard. Every hit should play, and the velocity should follow how
+   hard you hit. If the softest hits no longer play, note how soft they were (SMK_PAD_MIN can be lowered).
+3. Play a fast roll on one pad with two fingers. Each hit should play, with no doubled hits.
+4. Hold a pad down and change the pressure. The pressure should still change the sound where pressure is used.
+5. Play loops for a while and watch the pad lights. If a pad shows a wrong color, it should correct itself within
+   a quarter of a second. If wrong colors stay longer, or come back often, film it.

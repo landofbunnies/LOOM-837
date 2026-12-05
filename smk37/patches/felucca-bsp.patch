@@ -33,10 +33,10 @@ index 0000000..b3a5a66
 +static void fm1_adc_init(void) {}
 diff --git a/boards/smk37/fm1_input.h b/boards/smk37/fm1_input.h
 new file mode 100644
-index 0000000..21c70c7
+index 0000000..49d3b62
 --- /dev/null
 +++ b/boards/smk37/fm1_input.h
-@@ -0,0 +1,646 @@
+@@ -0,0 +1,670 @@
 +/* SPDX-License-Identifier: GPL-3.0-only
 + * Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments
 + * SMK-37 Pro port: Copyright (C) 2026 M. Geisler (genkigenki/makkuro)
@@ -152,8 +152,9 @@ index 0000000..21c70c7
 +    int16_t enc_cnt[FM1_NENC];
 +    int16_t enc_steps[FM1_NENC];
 +    uint16_t pad_base[SMK_NPAD], pad_peak[SMK_NPAD];
-+    uint8_t pad_st[SMK_NPAD];    /* 0 idle, 1..SMK_PAD_PEAKN collecting the peak, 0x80 on */
++    uint8_t pad_st[SMK_NPAD];    /* 0 idle, 1..SMK_PAD_PEAKN collecting the peak, 0x80 on, 0x81 too weak (silent) */
 +    uint8_t pad_low[SMK_NPAD];
++    uint8_t pad_lock[SMK_NPAD];  /* after a release: the extra peak a new hit needs, fading (SMK_PAD_LOCK) */
 +    uint16_t fad_acc[4];         /* faders: x16 IIR */
 +    uint8_t fader[4];            /* 0..127, FADER 1..4 */
 +    uint16_t fad_hist[4][2];
@@ -423,14 +424,26 @@ index 0000000..21c70c7
 +}
 +
 +/* ---------------------------------------------------------------- analog --- */
++/* A pad's hit, read every 2.4 ms (24 ticks a round). Against false hits (a knock, the case shaken, noise: the stock
++ * firmware's guards, M-VAVE's smk37_open scan.c pad_prc, its counts turned into time at this rate):
++ *  - a hit starts above the baseline + SMK_PAD_ON, and the next reading must be above it too (one spike is no hit);
++ *  - it fires on the peak of SMK_PAD_PEAKN readings, only when that peak reaches SMK_PAD_MIN, plus the lockout;
++ *  - it releases after SMK_PAD_QUIET readings in a row below the baseline + SMK_PAD_OFF (~10 ms);
++ *  - after a release, SMK_PAD_LOCK more is needed, fading by SMK_PAD_LOCK_DN a reading (~75 ms): a bounce or a ring
++ *    right after a hit is no new hit, a real one passes. */
 +#define SMK_PAD_ON 24u            /* above the baseline: a hit starts */
-+#define SMK_PAD_OFF 12u           /* below base + this: released */
-+#define SMK_PAD_PEAKN 3u          /* samples (2.4 ms apart) for the peak */
++#define SMK_PAD_OFF 12u           /* below base + this: quiet */
++#define SMK_PAD_PEAKN 3u          /* readings (2.4 ms apart) for the peak */
++#define SMK_PAD_MIN 240u          /* the least peak that is a hit (of 1023; default curve: velocity ~12) */
++#define SMK_PAD_QUIET 4u          /* quiet readings in a row: released */
++#define SMK_PAD_LOCK 128u         /* after a release: the more a new hit needs */
++#define SMK_PAD_LOCK_DN 4u        /* its fade a reading */
 +
 +static void smk__pad(uint32_t p, uint32_t raw)
 +{
-+    uint32_t base = fm1_in.pad_base[p], st = fm1_in.pad_st[p];
++    uint32_t base = fm1_in.pad_base[p], st = fm1_in.pad_st[p], lock = fm1_in.pad_lock[p];
 +    if (st == 0u) {
++        fm1_in.pad_lock[p] = (uint8_t)(lock > SMK_PAD_LOCK_DN ? lock - SMK_PAD_LOCK_DN : 0u);
 +        if (raw > base + SMK_PAD_ON) {
 +            fm1_in.pad_st[p] = 1;
 +            fm1_in.pad_peak[p] = (uint16_t)raw;
@@ -441,24 +454,35 @@ index 0000000..21c70c7
 +        }
 +        return;
 +    }
-+    if (st < 0x80u) {                                       /* the peak of the first samples */
++    if (st < 0x80u) {                                       /* the peak of the first readings */
++        if (raw <= base + SMK_PAD_ON && st == 1u) {         /* a single spike: no hit */
++            fm1_in.pad_st[p] = 0;
++            return;
++        }
 +        if (raw > fm1_in.pad_peak[p])
 +            fm1_in.pad_peak[p] = (uint16_t)raw;
 +        if (++st < SMK_PAD_PEAKN) {
 +            fm1_in.pad_st[p] = (uint8_t)st;
 +            return;
 +        }
-+        fm1_in.pad_st[p] = 0x80;
 +        fm1_in.pad_low[p] = 0;
++        if (fm1_in.pad_peak[p] < SMK_PAD_MIN + lock) {      /* too weak for a hit: held silent till it is quiet */
++            fm1_in.pad_st[p] = 0x81;
++            return;
++        }
++        fm1_in.pad_st[p] = 0x80;
 +        fm1_in.pad_vel[p] = smk_vel7(smk_curve(smk_trim_pad[p], fm1_in.pad_peak[p]));
 +        fm1_in.pads |= 1u << p;
 +        fm1_in.pads_pressed |= 1u << p;
 +        return;
 +    }
-+    fm1_in.pad_press[p] = (uint8_t)(raw <= 0x200u ? raw >> 4 : (raw - 0x200u) / 4u + 32u > 127u ? 127u
-+                                                                      : (raw - 0x200u) / 4u + 32u);
++    if (st == 0x80u)
++        fm1_in.pad_press[p] = (uint8_t)(raw <= 0x200u ? raw >> 4 : (raw - 0x200u) / 4u + 32u > 127u ? 127u
++                                                                          : (raw - 0x200u) / 4u + 32u);
 +    if (raw < base + SMK_PAD_OFF) {
-+        if (++fm1_in.pad_low[p] >= 2u) {
++        if (++fm1_in.pad_low[p] >= SMK_PAD_QUIET) {
++            if (st == 0x80u)
++                fm1_in.pad_lock[p] = (uint8_t)SMK_PAD_LOCK;
 +            fm1_in.pad_st[p] = 0;
 +            fm1_in.pad_press[p] = 0;
 +            fm1_in.pads &= ~(1u << p);
