@@ -96,13 +96,12 @@ static const char *const VSHAPE_N[5] = {"square", "sine", "ramp", "saw", "random
 static const char *const TSHAPE_N[5] = {"sine", "saw", "expo", "square", "blip"};
 static const char *const LDEST_N[NLD] = {"synth", "envelope", "filter", "voice", "synth free", "env free", "filter free",
                                          "voice free"};
-static const char *const DUCK_N[11] = {"track 1", "track 2", "track 3", "track 4", "track 5", "track 6", "track 7",
-                                       "track 8", "conductor", "throws", "metro"};
+static const char *const DUCK_N[DUCK_KICK + 1] = {"track 1", "track 2", "track 3", "track 4", "track 5", "track 6", "track 7",
+                                       "track 8", "conductor", "throws", "metro", "kicks"};
 static const char *const PLAYER_N[NPL] = {"off", "arp", "strum", "hold", "random"};
 static const char *const ARPSPD_N[NARPSPD] = {"1/4D", "1/4", "1/8D", "1/4T", "1/8", "1/16D", "1/8T", "1/16", "1/16T", "1/32",
                                                "1/32T", "1/64"};
 static const char *const ARPPAT_N[6] = {"up", "down", "bounce", "bounce+", "played", "random"};
-static const char *const ARPLEN_N[3] = {"short", "medium", "long"};
 static const char *const ARPSTY_N[6] = {"off", "pedal", "thirds", "double", "skip", "swap"};
 static const char *const ARPGLD_N[3] = {"off", "low", "high"};
 static const char *const ARPSTE_N[3] = {"mono", "narrow", "wide"};
@@ -115,7 +114,7 @@ static const char *const WTNAME_N[WT_NTABLE + SMP_NWT] = {"shapes", "nasal", "gr
                                                   * user wavetables: the sample bank's, smp_wt) */
 static const char *const SYNC_N[LS_SYNC_N] = {"2/1", "1", "1/2", "1/4", "1/8", "1/16", "1/32", "1/64"};
 static const char *const ENVP_N[4] = {"attack", "decay", "sustain", "release"};
-static const char *const FLTP_N[4] = {"cutoff", "reso", "env", "keytrack"};
+static const char *const FLTP_N[5] = {"cutoff", "reso", "env", "keytrack", "low cut"};
 static const char *const AMPP_N[4] = {"volume", "pitch", "pan", "insert 1"};
 static const char *const OCT_N[5] = {"-2", "-1", "0", "+1", "+2"};
 static const char *const EF_N[NEF] = {"off", "drive", "rat", "fold", "crush", "ring", "tilt", "tape", "sampler", "lofi",
@@ -139,6 +138,15 @@ static const char *const ACIDD_N[3] = {"off", "soft", "rat"};
 static const char *const RING_N[16] = {"0.25:1", "0.5:1", "0.75:1", "1:1", "1.25:1", "1.41:1", "1.5:1", "1.75:1", "2:1",
                                        "2.5:1", "2.76:1", "3:1", "3.5:1", "4:1", "5:1", "7:1"};   /* (as stack's ratio) */
 /* the LFO's module / knob to a parameter index */
+#define LX_EXT 8                      /* the most controls lfo_ext gives an engine (knit) */
+/* a track's LFO on a control past its module's four (lfo_ext): [0] it is, [1] [2] the knob's range. Each voice's own
+ * value moves, as a mod envelope's (lfo_lock). Beside the knobs' tables, not in synth_t: no room there (SYNTH_BYTES) */
+#ifdef PLAT_HOST
+static uint8_t lfo_x[NTRK][3];
+#else
+static uint8_t lfo_x[NTRK][3] __attribute__((section(".spare")));
+#endif
+static int lfo_ext(int engine, int mod, int n);
 static const int16_t LD_TP[4][4] = {{TP_E1, TP_E2, TP_E3, TP_E4},
                                     {TP_A, TP_D, TP_S, TP_R},
                                     {TP_CUT, TP_RES, TP_FENV, TP_KTRK},
@@ -3462,14 +3470,18 @@ void synth_prepare(synth_t *s, uint32_t n)
             t->pb_snap = 0;
         }
         t->ldest = LD_NONE;
+        lfo_x[i][0] = 0;
         t->lscale = 0.0f;
         t->lf_in = t->lf_out = 0.0f;
         if (type == LT_WAVE || type == LT_DRIFT) {
-            int d = LD_TP[P(s, i, TP_LDEST) & 3][lx & 3];
+            int d = lx < 4 ? LD_TP[P(s, i, TP_LDEST) & 3][lx] : lfo_ext(engine, P(s, i, TP_LDEST) & 3, lx - 4);
             t->ldest = (int16_t)d;
             if (d >= 0) {
                 const tp_info_t *in = tp_info(d, engine);
-                t->lscale = (float)(tp_auto_hi(d, engine) - in->lo) * (1.0f / 127.0f);
+                lfo_x[i][0] = (uint8_t)(lx >= 4);
+                lfo_x[i][1] = in->lo;
+                lfo_x[i][2] = (uint8_t)tp_auto_hi(d, engine);
+                t->lscale = (float)(lfo_x[i][2] - in->lo) * (1.0f / 127.0f);
             } else if (d == LD_PITCH) {
                 t->lscale = 1.0f;
             }
@@ -3595,6 +3607,20 @@ static __attribute__((noinline)) float me_chunk(const synth_t *s, voice_t *v, ui
         }
     }
     return pitch;
+}
+/* the LFO on a control past its module's four (trk_t lext): the value into the voice's copy of the locks, as a mod
+ * envelope's (the same copy, when one runs) */
+static __attribute__((noinline)) void lfo_lock(const synth_t *s, const trk_t *t, int trk, uint8_t *ml, const uint8_t **lk,
+                                               float off)
+{
+    const int at = lock_at(t->ldest);
+    if (*lk != ml) {
+        for (int j = 0; j < NTP_LOCK + NTP_LOCK2; j++)
+            ml[j] = t->lock[j];
+        *lk = ml;
+    }
+    ml[at] = (uint8_t)(int)(fm_clampf((float)(ml[at] != LOCK_NONE ? ml[at] : s->par[trk][t->ldest]) + off,
+                                      (float)lfo_x[trk][1], (float)lfo_x[trk][2]) + 0.5f);
 }
 static inline float pfs(const synth_t *s, int trk, int p, int dest, float off)   /* pf for any of a slot's */
 {
@@ -3729,6 +3755,10 @@ static void voice_chunk(synth_t *s, voice_t *v)
     lg = 1.0f - (1.0f - t->lgain[k]) * lenv;
     if (t->me_p[0] != LD_NONE || t->me_p[1] != LD_NONE)
         mpitch = me_chunk(s, v, mlk, &lk);
+    if (lfo_x[trk][0] && dest >= 0) {            /* (a control past the module's four: no pf below reads it) */
+        lfo_lock(s, t, trk, mlk, &lk, off);
+        dest = LD_NONE;
+    }
     {
         int gm = v->fresh ? 0 : E_GLIDE[v->engine < NENGINE ? v->engine : 0];
         for (i = 0; i < 4; i++) {
@@ -5159,7 +5189,7 @@ static const tp_info_t FIXED[NTP_SOUND + 13] = {
     /* TP_PLAYER .. TP_CHAN */
     {"player", 0, NPL - 1, PL_OFF, PK_NAMES, PLAYER_N}, {"rate", 0, NARPSPD - 1, ARP_1_16, PK_NAMES, ARPSPD_N},
     {"pattern", 0, 5, 0, PK_NAMES, ARPPAT_N},           {"range", 1, 4, 1, PK_NUM, 0},
-    {"hold", 0, 1, 0, PK_SWITCH, 0},                    {"length", 0, 2, 1, PK_NAMES, ARPLEN_N},
+    {"hold", 0, 1, 0, PK_SWITCH, 0},                    {"gate", ARP_GATE_LO, 127, 64, PK_PCT, 0},
     {"style", 0, 5, 0, PK_NAMES, ARPSTY_N},             {"glide", 0, 2, 0, PK_NAMES, ARPGLD_N},
     {"stereo", 0, 2, 0, PK_NAMES, ARPSTE_N},            {"level", 0, 127, 100, PK_FADER, 0},
     {"pan", 0, 127, 64, PK_BIP, 0},                     {"follow", 0, NBM - 1, 1, PK_NAMES, BRAIN_N},
@@ -5301,7 +5331,7 @@ static const tp_info_t RAND_P[8] = {
     {"vel %", 0, 127, 0, PK_PCT, 0},     /* AP3: chance the velocity is scaled */
     {"gate %", 0, 127, 0, PK_PCT, 0}};   /* AP4: chance the gate is scaled */
 /* the LFO's knobs per type (synth.h): speed / amount / dest / x / x2 */
-static const tp_info_t LFO_SPEED_DUCK = {"source", 0, DUCK_METRO, 0, PK_NAMES, DUCK_N};
+static const tp_info_t LFO_SPEED_DUCK = {"source", 0, DUCK_KICK, 0, PK_NAMES, DUCK_N};
 static const tp_info_t LFO_AMT[NLT] = {{"-", 0, 0, 0, PK_NUM, 0}, {"amount", 0, 127, 64, PK_BIP, 0},
                                        {"vibrato", 0, 127, 64, PK_BIP, 0}, {"amount", 0, 127, 64, PK_PCT, 0},
                                        {"amount", 0, 127, 80, PK_PCT, 0}};
@@ -5312,7 +5342,7 @@ static const tp_info_t LFO_X_DUCK = {"release", 0, 127, 76, PK_MS, 0};
 static const tp_info_t LFO_X2_TREM = {"shape", 0, 4, 0, PK_NAMES, TSHAPE_N};
 static const tp_info_t LFO_X2_RAND = {"envelope", 0, 127, 64, PK_FADE, 0};
 static const tp_info_t LFO_PARAM_ENV = {"control", 0, 3, 0, PK_NAMES, ENVP_N};
-static const tp_info_t LFO_PARAM_FLT = {"control", 0, 3, 0, PK_NAMES, FLTP_N};
+static const tp_info_t LFO_PARAM_FLT = {"control", 0, 4, 0, PK_NAMES, FLTP_N};   /* (4: lfo_ext's low cut) */
 static const tp_info_t LFO_PARAM_AMP = {"control", 0, 3, 0, PK_NAMES, AMPP_N};
 /* the knobs' tables, built when first asked (eknob_init) and read by the UI and synth_prepare (the first core): in NOINIT's
  * spare room (fm1-base plat.h PLAT_SPARE: zeroed at start, outside the SRAM budget), beside the kits' units */
@@ -5322,7 +5352,10 @@ static const tp_info_t LFO_PARAM_AMP = {"control", 0, 3, 0, PK_NAMES, AMPP_N};
 #define SY_SPARE __attribute__((section(".spare")))
 #endif
 static tp_info_t eknob[NENGINE][4] SY_SPARE;
-static tp_info_t lparam[NENGINE] SY_SPARE;       /* the LFO's parameter knob on the synth module: the engine's names */
+/* the LFO's control knob on the synth module, for the engine asked last (lparam_of: the UI's, the main loop's only, one
+ * at a time): the engine's four knobs' names, then lfo_ext's */
+static tp_info_t lparam SY_SPARE;
+static const char *lpname[4 + LX_EXT] SY_SPARE;
 /* a drum model's knobs (four, up to eight): made when asked, into a ring (16: no caller holds
  * more at once; the UI's, the main loop's only). RAM is short: a table of every model's would take 48 bytes a model,
  * 96 with eight knobs */
@@ -5396,10 +5429,20 @@ static void eknob_init(void)
                 i->names = k == 1 ? SLICES_N : 0;
             }
         }
-        lparam[e] = LFO_PARAM_ENV;
-        lparam[e].names = EG_KNOB[e];
     }
     eknob_ready = 1;
+}
+static const tp_info_t *lparam_of(int e)
+{
+    int n = 0, p;
+    for (; n < 4; n++)
+        lpname[n] = EG_KNOB[e][n];
+    while (n < 4 + LX_EXT && (p = lfo_ext(e, LD_SYNTH, n - 4)) != LD_NONE)
+        lpname[n++] = tp_info(p, e)->name;
+    lparam = LFO_PARAM_ENV;
+    lparam.names = lpname;
+    lparam.hi = (uint8_t)(n - 1);
+    return &lparam;
 }
 
 static const tp_info_t *dknob_of(int m, int k)   /* model m's knob k (0..7) */
@@ -5517,6 +5560,20 @@ static const int16_t ME_TARGET[] = {LD_PITCH, TP_E1, TP_E2, TP_E3, TP_E4, TP_X1,
                                     TP_O2SHAPE, TP_KSYNC, TP_KSWEEP, TP_KCROSS, TP_KSUB, TP_RDEPTH, TP_RFB, TP_CUT,
                                     TP_RES, TP_FENV, TP_KTRK, TP_PAN, TP_HPF};
 _Static_assert(sizeof ME_TARGET / sizeof ME_TARGET[0] == NME_TARGET, "ME_P's target range");
+/* the LFO's control past a module's four knobs (TP_LX 4 on; #52): the synth module's, the mod envelopes' targets from
+ * the engine's second page to rayon's feedback (ME_TARGET's TP_X1 .. TP_RFB), those the engine has (menv_target_ok), in
+ * that order; the filter's, the low cut (the 303's fourth already). The n-th: its TP_*, LD_NONE past the last */
+static int lfo_ext(int engine, int mod, int n)
+{
+    if (mod == LD_FILTER)
+        return n || engine == EG_ACID ? LD_NONE : TP_HPF;
+    if (mod == LD_SYNTH)
+        for (int i = 5; i <= 16; i++)
+            if (menv_target_ok(engine, i) && !n--)
+                return ME_TARGET[i];
+    return LD_NONE;
+}
+_Static_assert(NME_TARGET > 16, "lfo_ext's stretch of ME_TARGET");
 int menv_targets(void) { return NME_TARGET; }
 int menv_target_par(int i) { return i >= 0 && i < NME_TARGET ? ME_TARGET[i] : LD_NONE; }
 int menv_target_ok(int engine, int i)
@@ -5602,7 +5659,7 @@ const tp_info_t *tp_info_par(int p, const uint8_t *par)
     case TP_LX:
         if (lt == LT_WAVE || lt == LT_DRIFT) {
             switch (par[TP_LDEST] & 3) {
-            case LD_SYNTH: return &lparam[engine < NENGINE ? engine : EG_KNIT];
+            case LD_SYNTH: return lparam_of(engine < NENGINE ? engine : EG_KNIT);
             case LD_ENV: return engine == EG_ACID ? &LFO_PARAM_ACIDE : &LFO_PARAM_ENV;
             case LD_FILTER: return engine == EG_ACID ? &LFO_PARAM_ACID : &LFO_PARAM_FLT;
             default: return &LFO_PARAM_AMP;

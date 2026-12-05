@@ -244,6 +244,21 @@ static void set_tp(int trk, int p, int v)
         mark_dirty();
         return;
     }
+    if (p == TP_PLAYER && !is_aux(trk) && !is_drum(trk)) {   /* another player: as the LFO's types above, a knob
+                                                  * that means the same there keeps its value, another starts from its
+                                                  * default (the arp's gate after random's late %, or after none) */
+        const char *was[8];
+        for (int i = 0; i < 8; i++)
+            was[i] = tp_info_par(TP_P1 + i, par)->name;
+        par[p] = (uint8_t)v;
+        for (int i = 0; i < 8; i++) {
+            const tp_info_t *in = tp_info_par(TP_P1 + i, par);
+            if (!s_eq(was[i], in->name) || par[TP_P1 + i] < in->lo || par[TP_P1 + i] > in->hi) {
+                par[TP_P1 + i] = in->def;
+                engine_set(trk, TP_P1 + i, in->def);
+            }
+        }
+    }
     par[p] = (uint8_t)v;
     if (is_drum(trk) && tp_is_dkey(p) && (p - TP_DRUM0) % DP_N == DP_MODEL) {   /* another model on a key: its
                                                                                 * own knobs from its defaults */
@@ -279,6 +294,11 @@ static void set_tp(int trk, int p, int v)
         }
         par[TP_RUP] = 0;                                             /* (oct up) */
         engine_set(trk, TP_RUP, 0);
+    }
+    if (p == TP_LDEST && !is_aux(trk) && par[TP_LX] > tp_info_par(TP_LX, par)->hi) {   /* another module: a control
+                                                  * past its last (the synth's extras, #52) from its first */
+        par[TP_LX] = 0;
+        engine_set(trk, TP_LX, 0);
     }
     if (p == TP_O2WAVE && !is_aux(trk) && o2w_shaped(v)) {          /* knit's osc 2: its shape where the wave sits */
         static const uint8_t AT[3] = {0, 64, 127};                   /* (saw, square, pulse) */
@@ -3432,6 +3452,14 @@ static void knob_do(int k, int32_t e)
         }
         return;
     }
+    if (ui.page == P_PLAYERS3 && k == 1 && pl_type(trk) == PL_ARP) {   /* the arp's KEYS: notes or chords */
+        if ((e > 0) != arp_chords(trk)) {
+            proj.trk[trk].rsv[3] ^= ARP_CHORDS;
+            say("KEYS", e > 0 ? "chords" : "notes");
+            mark_dirty();
+        }
+        return;
+    }
     p = tp_page_param(ui.page, k, trk);
     if (p < 0)
         return;
@@ -6425,6 +6453,8 @@ void ui_frame(void)
     }
     for (int t = 0; t < NTRK; t++)               /* each synth track's group for the sequencer and the engine */
         seq.t[t].perc = (uint8_t)(proj.trk[t].rsv[3] >> GRP_SHIFT & 3u);
+    for (int t = 0; t < NTRK; t++)               /* (and its arp's KEYS) */
+        seq.player[t].arp_chords = (uint8_t)arp_chords(t);
     if (pat_no_room) {                           /* a step written with no page free (pattern.c pat_stw): it went nowhere */
         pat_no_room = 0;
         say_no("NO ROOM", "the patterns are full");

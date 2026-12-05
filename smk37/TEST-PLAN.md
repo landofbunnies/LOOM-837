@@ -358,3 +358,18 @@ tried them on the keyboard yet.
    and master filter should follow the group.
 9. On a kit track, press a sound's key on Steps while the pattern plays. The sound should play. With SEQ held, the
    key should pick the sound without playing it.
+
+### 16. What LOOM-8 0.25 added
+
+These came from Charles's update on 5 December 2026. The simulator tests cover them, but nobody has tried them on
+the keyboard yet.
+
+1. Open a project that has an arp track, and check that its notes are as long as before. The arp's old short,
+   medium and long settings are converted to the new gate knob when the project loads.
+2. On an arp track, turn the gate knob from its lowest setting to its highest. The notes should go from very short
+   clicks to notes that run into each other.
+3. On the arp's Hold page, set KEYS to chords with K6 and hold a key. The arp should play a chord in the
+   conductor's key and scale, and each key you add should add its own chord.
+4. On a track's pump LFO, set the source to "kicks". The track should duck on every kick in your kit tracks, even
+   when a kit track is muted.
+5. On knit, point an LFO past the module's four knobs, at the second oscillator. The LFO should move it.

@@ -973,14 +973,16 @@ When you choose a new type, it starts from its own defaults:
 
 The wave's shapes are square, sine, ramp, saw and random. Random holds a new value for each cycle, like the sample and hold on an SH-101. Put it on the filter's cutoff for stepped bleeps.
 
-Turn the rate knob left for synced rates, from 2/1 to 1/64, or right to run it free in Hz. Use target to choose a module, and control to choose one of that module's four knobs:
+Turn the rate knob left for synced rates, from 2/1 to 1/64, or right to run it free in Hz. Use target to choose a module, and control to choose one of that module's knobs:
 
-- synth: the engine's four knobs
+- synth: the engine's four knobs, then the engine's other knobs that a mod envelope can move. On knit, that's osc 2's interval, level and fine tune, the sub, the noise, and sync's sweep and cross. On rayon, it includes the FM depth and feedback.
 - envelope: attack, decay, sustain, release
-- filter: cutoff, resonance, envelope, key tracking
+- filter: cutoff, resonance, envelope, key tracking, low cut
 - voice: volume, pitch, pan, insert 1 (Insert 1's first knob)
 
 A target marked "free", such as "filter free", keeps running instead of restarting on each note.
+
+The pump ducks the track each time its source plays. Turn **source** to choose a track, the conductor, the throws, the metronome or **kicks**. A kit track as the source ducks on every one of its hits, hats and snares too. **kicks** ducks only on kicks, from every kit track: black key 1, or any key with the kick model. A muted kick still counts. Give the bass, the chords and the pad each a pump on **kicks** with its own amount and release.
 
 #### Mod envelopes
 
@@ -1069,7 +1071,7 @@ Press **ARP** and turn **KNOB 1** to choose the player: off, arp, strum, hold or
 
 <img src="img/screen-players.png" width="240" alt="Players: the arp at 1/16, up, one octave, with C4 E4 G4 held" title="The arp">
 
-- **arp** plays the held notes one after another. Page 1 has the rate, the pattern and the range. The rate goes from 1/4D (a dotted quarter) to 1/64, with triplets and dotted 1/8 and 1/16, and the patterns are up, down, bounce, bounce+, played and random. Page 2 has the note length, a style, glide and stereo. Page 3 is hold.
+- **arp** plays the held notes one after another. Page 1 has the rate, the pattern and the range. The rate goes from 1/4D (a dotted quarter) to 1/64, with triplets and dotted 1/8 and 1/16, and the patterns are up, down, bounce, bounce+, played and random. Page 2 has the gate, a style, glide and stereo. **gate** sets how long each note lasts, from 1 % of the time to the next note up to 100 %, where the notes touch. Turn it while the arp plays to open the notes up or tighten them, or lock it on a step. Page 3 has hold and **KEYS**. Turn **KNOB 2** to set KEYS to **chords**, and each key gives the arp a whole chord, built on that key in the conductor's key and scale. It's the chord the strum plays: a triad at first, so in C major the D key arpeggiates D minor. To use another chord, choose strum, hold the chord's keys together, and choose arp again. A step with one note plays its chord the same way.
 - **strum** plays a chord from one key, built on that key in the conductor's key and scale. At first it plays a
   triad, so the white keys in C major give the chords of the key: C, Dm, Em, F, G, Am and Bdim. Hold up to eight
   keys together, and they become the chord. You hear them as you hold them. From then on, one key plays that chord

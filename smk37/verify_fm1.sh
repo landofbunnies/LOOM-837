@@ -6,7 +6,7 @@
 set -eu
 HERE=$(cd "$(dirname "$0")/.." && pwd)
 REF=${1:-$HOME/loom8-ref}
-BASE_COMMIT=83245cf                       # fm1-loom main merged in (v0.24.1 and after; base 0a31f39, base/bsp 7a9d4da)
+BASE_COMMIT=3329564                       # fm1-loom main merged in (v0.25 and after; base 0a31f39, base/bsp 7a9d4da)
 export FM1B_BUILD_ID=5A4B3737
 if [ ! -d "$REF/.git" ]; then
     git clone -q -c core.autocrlf=false "$HERE" "$REF"
